@@ -70,10 +70,11 @@ function setSessionUser(user) {
     sessionStorage.setItem(SESSION_USER, String(user.id));
 }
 function logout() {
+    const role = getSessionUser()?.role ?? "user";
     sessionStorage.removeItem(SESSION_USER);
-    closePortal();
-    showToast("Signed out successfully.", "success");
+    openAuth("login", role);
     updateAuthNavigation();
+    showToast("Signed out successfully.", "success");
 }
 function getWorkshopById(id) {
     return workshops.find((workshop) => workshop.id === id);
@@ -179,11 +180,8 @@ function openPortal(role, view) {
         renderUserPortal(view);
     else
         renderAdminPortal(view);
+    root.scrollTop = 0;
     updateAuthNavigation();
-}
-function closePortal() {
-    document.querySelector("#portalRoot")?.classList.remove("open");
-    document.body.classList.remove("portal-open");
 }
 function openAuth(mode, tab = "user") {
     const root = document.querySelector("#portalRoot");
@@ -199,7 +197,6 @@ function openAuth(mode, tab = "user") {
         <div class="auth-icons"><span><i class="bi bi-cup-hot"></i></span><span><i class="bi bi-braces"></i></span><span><i class="bi bi-shield-shaded"></i></span><span><i class="bi bi-bar-chart-line-fill"></i></span></div>
       </div>
       <div class="auth-panel">
-        <button type="button" class="demo-close auth-close" aria-label="Close"><i class="bi bi-x-lg"></i></button>
         <div class="auth-card">
           <span class="section-label">${mode === "login" ? "WELCOME BACK" : "CREATE ACCOUNT"}</span>
           <h2>${mode === "login" ? "Sign in to Skillora" : "Start learning today"}</h2>
@@ -221,7 +218,7 @@ function openAuth(mode, tab = "user") {
       </div>
     </section>`;
     let authMode = tab;
-    root.querySelector(".auth-close")?.addEventListener("click", closePortal);
+    root.scrollTop = 0;
     root.querySelectorAll("[data-auth-tab]").forEach((button) => {
         button.addEventListener("click", () => {
             authMode = button.dataset.authTab === "admin" ? "admin" : "user";
@@ -533,7 +530,7 @@ function dashboardSidebar(user, active) {
         ["tickets", "ticket-perforated", "My Tickets"],
         ["profile", "person", "My Profile"]
     ];
-    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav">${items.map((item) => `<button type="button" data-view="${item[0]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">${getInitials(user.fullName)}</div><div><strong>${user.fullName}</strong><small>User account</small></div></div><div class="dash-nav"><button type="button" data-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
+    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav">${items.map((item) => `<button type="button" data-view="${item[0]}" aria-label="${item[2]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">${getInitials(user.fullName)}</div><div><strong>${user.fullName}</strong><small>User account</small></div></div><div class="dash-nav"><button type="button" data-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
 }
 function renderUserPortal(view) {
     const user = getSessionUser();
@@ -707,7 +704,8 @@ function renderUserProfile() {
     const view = document.querySelector("#userView");
     if (user === null || view === null)
         return;
-    view.innerHTML = `<div class="dash-topbar"><h1>My Profile</h1></div><section class="dash-card profile-card"><div class="profile-head"><div class="profile-avatar">${getInitials(user.fullName)}</div><div><h2 class="fs-5 mb-1">${user.fullName}</h2><span class="text-secondary fs-12">${user.email}</span></div></div><form class="profile-form" id="profileForm"><div class="profile-form-grid"><div><label class="form-label">Full Name</label><input id="profileName" class="form-control" value="${user.fullName}" maxlength="60"></div><div><label class="form-label">Email</label><input class="form-control" value="${user.email}" disabled></div><div><label class="form-label">Phone</label><input id="profilePhone" class="form-control" value="${user.phone}" maxlength="10"></div><div><label class="form-label">Experience Level</label><select id="profileLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div><div id="profileError" class="field-error"></div><button type="submit" class="primary-small mt-3">Save Changes</button></form></section>`;
+    view.innerHTML = `<div class="dash-topbar"><h1>My Profile</h1></div><section class="dash-card profile-card"><div class="profile-head"><div class="profile-avatar">${getInitials(user.fullName)}</div><div><h2 class="fs-5 mb-1">${user.fullName}</h2><span class="text-secondary fs-12">${user.email}</span></div></div><form class="profile-form" id="profileForm"><div class="profile-form-grid"><div><label class="form-label">Full Name</label><input id="profileName" class="form-control" value="${user.fullName}" maxlength="60"></div><div><label class="form-label">Email</label><input class="form-control" value="${user.email}" disabled></div><div><label class="form-label">Phone</label><input id="profilePhone" class="form-control" value="${user.phone}" maxlength="10"></div><div><label class="form-label">Experience Level</label><select id="profileLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div><div id="profileError" class="field-error"></div><div class="d-flex flex-wrap gap-2 mt-3"><button type="submit" class="primary-small">Save Changes</button><button type="button" class="btn btn-outline-danger" id="profileLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></div></form></section>`;
+    view.querySelector("#profileLogout")?.addEventListener("click", logout);
     const level = view.querySelector("#profileLevel");
     if (level !== null)
         level.value = user.experienceLevel;
@@ -788,7 +786,7 @@ function adminSidebar(active) {
         ["reports", "graph-up", "Reports"],
         ["settings", "gear", "Settings"]
     ];
-    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav">${items.map((item) => `<button type="button" data-admin-view="${item[0]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">SA</div><div><strong>Skillora Admin</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
+    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav admin-dash-nav">${items.map((item) => `<button type="button" data-admin-view="${item[0]}" aria-label="${item[2]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">SA</div><div><strong>Skillora Admin</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
 }
 function renderAdminPortal(view) {
     const user = getSessionUser();
@@ -1132,7 +1130,8 @@ function renderAdminSettings() {
     const view = document.querySelector("#adminView");
     if (view === null)
         return;
-    view.innerHTML = `<div class="dash-topbar"><h1>Settings</h1></div><section class="dash-card profile-card"><div class="dash-card-body"><h2 class="fs-5">Storage & demonstration settings</h2><p class="text-secondary fs-12">Registration and workshop data is stored in browser localStorage. The active login is stored in sessionStorage. This frontend demonstration cannot provide production-grade privacy or authentication.</p><button type="button" class="btn btn-outline-danger" id="clearDemoData">Reset Demo Data</button></div></section>`;
+    view.innerHTML = `<div class="dash-topbar"><h1>Settings</h1></div><section class="dash-card profile-card"><div class="dash-card-body"><h2 class="fs-5">Storage & demonstration settings</h2><p class="text-secondary fs-12">Registration and workshop data is stored in browser localStorage. The active login is stored in sessionStorage. This frontend demonstration cannot provide production-grade privacy or authentication.</p><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-danger" id="clearDemoData">Reset Demo Data</button><button type="button" class="btn btn-outline-danger" id="adminSettingsLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></div></div></section>`;
+    view.querySelector("#adminSettingsLogout")?.addEventListener("click", logout);
     view.querySelector("#clearDemoData")?.addEventListener("click", () => {
         if (!confirmAction("Reset all registrations, tickets, attendance and workshop changes?"))
             return;
@@ -1205,9 +1204,10 @@ function initialize() {
     updateAuthNavigation();
     const sessionUser = getSessionUser();
     if (sessionUser !== null) {
-        const button = document.querySelector("#openAuthButton");
-        if (button !== null)
-            button.innerHTML = `${sessionUser.role === "admin" ? "Admin Portal" : "My Portal"} <i class="bi bi-grid"></i>`;
+        openPortal(sessionUser.role, "overview");
+    }
+    else {
+        openAuth("login");
     }
 }
 document.addEventListener("DOMContentLoaded", initialize);

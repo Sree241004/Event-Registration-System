@@ -144,6 +144,10 @@ a { text-decoration: none; }
 .portal-root { display: none; position: fixed; inset: 0; z-index: 1040; overflow: auto; background: #f7f8fc; }
 .portal-root.open { display: block; }
 body.portal-open { overflow: hidden; }
+/* The public homepage remains in the source but cannot be interacted with behind login/portal. */
+body.portal-open > #mainNavbar,
+body.portal-open > main,
+body.portal-open > #contact { display: none !important; }
 .portal-root h1,.portal-root h2,.portal-root h3 { font-family: "Plus Jakarta Sans", sans-serif; }
 .auth-screen { min-height: 100vh; display: grid; grid-template-columns: 46% 54%; background: #fff; }
 .auth-visual { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 48px; color: #fff; background: linear-gradient(145deg,#4f46e5 0%,#7868ef 58%,#a78bfa 100%); }
@@ -197,3 +201,6 @@ body.portal-open { overflow: hidden; }
 @media (max-width:575.98px) {
   .auth-panel { padding:24px 18px }.dashboard-shell { display:block }.dashboard-sidebar { position:fixed;z-index:20;top:auto;bottom:0;width:100%;height:68px;display:block;padding:8px;border-right:0;border-top:1px solid #eaecf0 }.dash-brand,.dash-profile,.dash-sidebar-bottom { display:none }.dash-nav { grid-template-columns:repeat(5,1fr);height:52px }.dash-nav button { height:52px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:8px }.dash-nav button i { width:auto }.dashboard-main { padding:18px 14px 92px }.dash-topbar h1 { font-size:21px }.dash-search-wrap { display:none }.stat-grid { grid-template-columns:1fr 1fr }.dashboard-workshop-grid,.user-workshop-grid { grid-template-columns:1fr }.profile-form-grid { grid-template-columns:1fr }.registration-row { grid-template-columns:1fr; }.ticket { grid-template-columns:1fr }.ticket-main { border-right:0;border-bottom:2px dashed #dddff1 }.ticket-main::before,.ticket-main::after { display:none }.ticket-stub { min-height:220px }.ticket-details { grid-template-columns:1fr 1fr }.admin-tools { flex-direction:column }.chart-box { height:230px }
 }
+
+/* Keep the admin Settings tab available in the compact mobile navigation. */
+@media (max-width:575.98px) { .admin-dash-nav { grid-template-columns: repeat(7, minmax(0, 1fr)); } }

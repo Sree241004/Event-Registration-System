@@ -1,0 +1,20 @@
+{
+  "name": "skillora-event-registration",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "start": "npx serve ."
+  },
+  "devDependencies": {
+    "serve": "^14.2.8",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "chart.js": "^4.6.4",
+    "html2pdf.js": "^0.14.0",
+    "qrcode": "^1.5.4",
+    "qrcodejs2": "^0.0.2"
+  }
+}

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Skillora weekend technology workshops">
+  <title>Skillora — Weekend Tech Workshops</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="styles.css" rel="stylesheet">
+</head>
+<body>
+  <nav id="mainNavbar" class="navbar navbar-expand-lg fixed-top" aria-label="Main navigation">
+    <div class="container nav-container">
+      <a class="navbar-brand d-flex align-items-center" href="#home" aria-label="Skillora home">
+        <span class="brand-mark" aria-hidden="true"><i class="bi bi-stars"></i></span>
+        <span>Skillora</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent" aria-controls="navbarContent" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarContent">
+        <ul class="navbar-nav mx-auto align-items-lg-center">
+          <li class="nav-item"><a class="nav-link active" href="#home">Home</a></li>
+          <li class="nav-item"><a class="nav-link" href="#workshops">Workshops</a></li>
+          <li class="nav-item"><a class="nav-link" href="#register">Register</a></li>
+          <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
+        </ul>
+        <button id="openAuthButton" class="btn nav-cta d-none d-lg-inline-flex" type="button">Login <i class="bi bi-box-arrow-in-right"></i></button>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <section id="home" class="hero-section">
+      <div class="hero-orb hero-orb-one"></div>
+      <div class="hero-orb hero-orb-two"></div>
+      <div class="container">
+        <div class="row align-items-center min-vh-hero g-4">
+          <div class="col-lg-6 hero-copy reveal">
+            <div class="hero-badge"><span></span> Weekend Workshops • Live Learning</div>
+            <h1>Learn New Skills.<br><span>Build Your Future.</span></h1>
+            <p class="hero-description">Join hands-on weekend workshops led by industry experts. Learn Java, Angular, Python and Data Analytics through practical, real-world projects.</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary-brand" href="#register">Register Now <i class="bi bi-arrow-right"></i></a>
+              <a class="btn btn-outline-brand" href="#workshops">Explore Workshops</a>
+            </div>
+            <div class="feature-strip" aria-label="Workshop benefits">
+              <span><i class="bi bi-broadcast"></i> Live Sessions</span>
+              <span><i class="bi bi-code-square"></i> Hands-on Projects</span>
+              <span><i class="bi bi-award"></i> Certificate</span>
+            </div>
+          </div>
+          <div class="col-lg-6 reveal">
+            <div class="hero-visual" aria-label="Skillora interactive learning dashboard illustration">
+              <div class="dot-grid"></div>
+              <div class="calendar-card floating-card">
+                <div class="calendar-top"><i class="bi bi-calendar3"></i><span>Weekend</span></div>
+                <strong>Sat</strong>
+                <span class="calendar-date" id="heroWeekendDate">18</span>
+              </div>
+              <div class="confirmed-card floating-card">
+                <span class="confirmed-icon"><i class="bi bi-check-lg"></i></span>
+                <div><small>Registration</small><strong>Confirmed</strong></div>
+              </div>
+              <div class="dashboard-card">
+                <div class="dashboard-header">
+                  <span class="window-dots"><i></i><i></i><i></i></span>
+                  <span class="dashboard-title">Learning Dashboard</span>
+                  <i class="bi bi-three-dots"></i>
+                </div>
+                <div class="dashboard-body">
+                  <aside class="dashboard-sidebar">
+                    <i class="active bi bi-grid-1x2-fill"></i>
+                    <i class="bi bi-book"></i>
+                    <i class="bi bi-graph-up"></i>
+                    <i class="bi bi-chat-dots"></i>
+                  </aside>
+                  <div class="dashboard-main">
+                    <div class="progress-head"><div><small>Weekly progress</small><strong>Great work, Alex!</strong></div><span>76%</span></div>
+                    <div class="progress-track"><span></span></div>
+                    <div class="course-row">
+                      <div class="course-icon java-icon"><i class="bi bi-cup-hot"></i></div>
+                      <div><strong>Java Fundamentals</strong><small>Module 4 of 6</small></div>
+                      <i class="bi bi-chevron-right"></i>
+                    </div>
+                    <div class="code-panel">
+                      <span class="code-key">class</span> <span class="code-name">Skillora</span> {<br>
+                      &nbsp;&nbsp;<span class="code-key">public</span> <span class="code-type">void</span> grow() {<br>
+                      &nbsp;&nbsp;&nbsp;&nbsp;<span class="code-comment">// learn by doing</span><br>
+                      &nbsp;&nbsp;}<br>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="tech-chip chip-java">Java</div>
+              <div class="tech-chip chip-python"><i class="bi bi-braces"></i></div>
+              <div class="tech-chip chip-angular"><i class="bi bi-shield-shaded"></i></div>
+              <div class="tech-chip chip-data"><i class="bi bi-bar-chart-line-fill"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="workshops" class="workshops-section section-pad">
+      <div class="container">
+        <div class="section-heading text-center reveal">
+          <span class="section-label">EXPLORE WORKSHOPS</span>
+          <h2>Find Your Next Skill</h2>
+          <p>Choose a workshop that matches your goals and start learning this weekend.</p>
+        </div>
+        <div id="workshopGrid" class="row g-4" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="register" class="registration-section section-pad">
+      <div class="container">
+        <div class="row g-4 g-xl-5 align-items-center">
+          <div class="col-lg-7 reveal">
+            <div class="registration-card">
+              <div class="form-heading">
+                <span class="form-heading-icon"><i class="bi bi-pencil-square"></i></span>
+                <div><h2>Reserve Your Spot</h2><p>Fill in your details to register for your preferred workshop.</p></div>
+              </div>
+              <form id="registrationForm" novalidate>
+                <div class="row g-3">
+                  <div class="col-md-6 field-group">
+                    <label for="fullName" class="form-label">Full Name</label>
+                    <div class="input-wrap"><i class="bi bi-person"></i><input id="fullName" name="fullName" class="form-control" type="text" maxlength="60" autocomplete="name" placeholder="Enter your full name" aria-describedby="fullNameError"></div>
+                    <div id="fullNameError" class="field-error" aria-live="polite"></div>
+                  </div>
+                  <div class="col-md-6 field-group">
+                    <label for="email" class="form-label">Email Address</label>
+                    <div class="input-wrap"><i class="bi bi-envelope"></i><input id="email" name="email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" aria-describedby="emailError"></div>
+                    <div id="emailError" class="field-error" aria-live="polite"></div>
+                  </div>
+                  <div class="col-md-6 field-group">
+                    <label for="phone" class="form-label">Phone Number</label>
+                    <div class="input-wrap"><i class="bi bi-phone"></i><input id="phone" name="phone" class="form-control" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phoneError"></div>
+                    <div id="phoneError" class="field-error" aria-live="polite"></div>
+                  </div>
+                  <div class="col-md-6 field-group">
+                    <label for="workshopSelect" class="form-label">Select Workshop</label>
+                    <div class="input-wrap"><i class="bi bi-mortarboard"></i><select id="workshopSelect" name="workshop" class="form-select" aria-describedby="workshopError"><option value="">Choose a workshop</option></select></div>
+                    <div id="workshopError" class="field-error" aria-live="polite"></div>
+                  </div>
+                  <div class="col-12 field-group">
+                    <label for="experienceLevel" class="form-label">Experience Level</label>
+                    <div class="input-wrap"><i class="bi bi-bar-chart"></i><select id="experienceLevel" name="experienceLevel" class="form-select"><option value="Beginner" selected>Beginner</option><option value="Intermediate">Intermediate</option><option value="Advanced">Advanced</option></select></div>
+                  </div>
+                </div>
+                <div id="formFeedback" class="form-feedback" role="status" aria-live="polite"></div>
+                <div class="form-actions">
+                  <button id="submitButton" type="submit" class="btn btn-primary-brand">Complete Registration <i class="bi bi-arrow-right"></i></button>
+                  <button id="resetButton" type="reset" class="btn btn-reset">Reset</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          <div class="col-lg-5 reveal">
+            <aside class="summary-card" aria-labelledby="summaryTitle">
+              <div class="summary-heading"><div><span>YOUR SELECTION</span><h3 id="summaryTitle">Registration Summary</h3></div><i class="bi bi-receipt"></i></div>
+              <div id="summaryContent" class="summary-content" aria-live="polite"></div>
+              <div class="summary-benefits">
+                <span><i class="bi bi-broadcast"></i> Live expert-led sessions</span>
+                <span><i class="bi bi-code-square"></i> Practical learning</span>
+                <span><i class="bi bi-award"></i> Certificate of completion</span>
+              </div>
+              <div class="registration-count"><span id="registrationCount">0</span><div><strong>Successful registrations</strong><small>This session</small></div></div>
+              <div id="pageConfirmation" class="page-confirmation" role="status" aria-live="polite"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="portalRoot" class="portal-root" aria-live="polite"></div>
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" aria-live="polite"></div>
+
+  <footer id="contact" class="site-footer">
+    <div class="container">
+      <div class="row g-4 footer-main">
+        <div class="col-lg-4">
+          <a class="navbar-brand footer-brand d-flex align-items-center" href="#home"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></a>
+          <p>Practical weekend workshops for curious learners ready to build career-ready skills.</p>
+        </div>
+        <div class="col-6 col-lg-2">
+          <h3>Quick links</h3>
+          <a href="#home">Home</a><a href="#workshops">Workshops</a><a href="#register">Register</a>
+        </div>
+        <div class="col-6 col-lg-3">
+          <h3>Workshops</h3>
+          <a href="#workshops" data-footer-workshop="1">Java Programming</a>
+          <a href="#workshops" data-footer-workshop="2">Angular Development</a>
+          <a href="#workshops" data-footer-workshop="3">Python Programming</a>
+          <a href="#workshops" data-footer-workshop="4">Data Analytics</a>
+        </div>
+        <div class="col-lg-3">
+          <h3>Contact</h3>
+          <a href="mailto:hello@skillora.example"><i class="bi bi-envelope"></i> hello@skillora.example</a>
+          <a href="tel:+919876543210"><i class="bi bi-phone"></i> +91 98765 43210</a>
+          <span><i class="bi bi-geo-alt"></i> Bengaluru, India</span>
+        </div>
+      </div>
+      <div class="footer-bottom"><span>© <span id="copyrightYear"></span> Skillora. All rights reserved.</span><a class="back-top" href="#home" aria-label="Back to top"><i class="bi bi-arrow-up"></i></a></div>
+    </div>
+  </footer>
+
+  <div class="modal fade" id="confirmationModal" tabindex="-1" aria-labelledby="confirmationTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content confirmation-modal">
+        <div class="modal-body text-center">
+          <div class="success-check"><i class="bi bi-check-lg"></i></div>
+          <h2 id="confirmationTitle">You're Registered!</h2>
+          <p id="confirmationMessage" class="confirmation-message"></p>
+          <div id="confirmationDetails" class="confirmation-details"></div>
+          <div class="confirmation-actions">
+            <button type="button" class="btn btn-reset" data-bs-dismiss="modal">Done</button>
+            <button id="registerAnotherButton" type="button" class="btn btn-primary-brand" data-bs-dismiss="modal">Register for Another Workshop</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/qrcode.min.js"></script>
+  <script src="assets/vendor/chart.umd.js"></script>
+  <script src="assets/vendor/html2pdf.bundle.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

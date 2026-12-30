@@ -1,0 +1,1169 @@
+"use strict";
+const STORAGE_USERS = "skillora_users";
+const STORAGE_WORKSHOPS = "skillora_workshops";
+const STORAGE_REGISTRATIONS = "skillora_registrations";
+const STORAGE_TICKETS = "skillora_tickets";
+const STORAGE_ATTENDANCE = "skillora_attendance";
+const SESSION_USER = "skillora_session_user";
+function getNextSaturday(offsetWeeks) {
+    const today = new Date();
+    const saturday = new Date(today);
+    const delta = (6 - today.getDay() + 7) % 7;
+    saturday.setDate(today.getDate() + delta + offsetWeeks * 7);
+    return saturday;
+}
+function isoDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+function displayDate(date) {
+    return new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+        .format(new Date(`${date}T12:00:00`));
+}
+function safeParse(key, fallback) {
+    try {
+        const value = localStorage.getItem(key);
+        if (value === null)
+            return fallback;
+        return JSON.parse(value);
+    }
+    catch {
+        return fallback;
+    }
+}
+function saveValue(key, value) {
+    localStorage.setItem(key, JSON.stringify(value));
+}
+const demoUsers = [
+    { id: 1, fullName: "Aarav Mehta", email: "user@skillora.demo", phone: "9876543210", password: "User@123", role: "user", experienceLevel: "Beginner", createdAt: "2026-01-01T10:00:00.000Z" },
+    { id: 2, fullName: "Nisha Kapoor", email: "nisha@skillora.demo", phone: "9876501234", password: "User@123", role: "user", experienceLevel: "Intermediate", createdAt: "2026-01-02T10:00:00.000Z" },
+    { id: 3, fullName: "Skillora Admin", email: "admin@skillora.demo", phone: "9000000000", password: "Admin@123", role: "admin", experienceLevel: "Advanced", createdAt: "2026-01-01T10:00:00.000Z" }
+];
+const seedWorkshops = [
+    { id: 1, title: "Java Programming", date: isoDate(getNextSaturday(0)), startTime: "10:00", endTime: "16:00", duration: "6 Hours", mode: "Live Online", fee: 999, maximumSeats: 40, description: "Build strong programming fundamentals and create a practical Java application.", technology: "Java", icon: "bi-cup-hot", artClass: "art-java", difficulty: "Beginner", status: "available" },
+    { id: 2, title: "Angular Development", date: isoDate(getNextSaturday(1)), startTime: "09:00", endTime: "17:00", duration: "8 Hours", mode: "Live Online", fee: 1499, maximumSeats: 30, description: "Create reusable components and a polished single-page application.", technology: "Angular", icon: "bi-shield-shaded", artClass: "art-angular", difficulty: "Intermediate", status: "available" },
+    { id: 3, title: "Python Programming", date: isoDate(getNextSaturday(0)), startTime: "10:30", endTime: "16:30", duration: "6 Hours", mode: "Live Online", fee: 999, maximumSeats: 35, description: "Learn Python essentials through hands-on scripts and mini automation projects.", technology: "Python", icon: "bi-braces", artClass: "art-python", difficulty: "Beginner", badge: "Most Popular", status: "available" },
+    { id: 4, title: "Data Analytics", date: isoDate(getNextSaturday(1)), startTime: "09:30", endTime: "17:30", duration: "8 Hours", mode: "Live Online", fee: 1999, maximumSeats: 25, description: "Clean, visualize and interpret real datasets to tell useful data stories.", technology: "Data", icon: "bi-bar-chart-line-fill", artClass: "art-data", difficulty: "Beginner", status: "available" }
+];
+let users = safeParse(STORAGE_USERS, []);
+if (users.length === 0) {
+    users = demoUsers;
+    saveValue(STORAGE_USERS, users);
+}
+let workshops = safeParse(STORAGE_WORKSHOPS, []);
+if (workshops.length === 0) {
+    workshops = seedWorkshops;
+    saveValue(STORAGE_WORKSHOPS, workshops);
+}
+let registrations = safeParse(STORAGE_REGISTRATIONS, []);
+let tickets = safeParse(STORAGE_TICKETS, []);
+let attendance = safeParse(STORAGE_ATTENDANCE, []);
+function getSessionUser() {
+    const id = sessionStorage.getItem(SESSION_USER);
+    if (id === null)
+        return null;
+    return users.find((user) => user.id === Number(id)) ?? null;
+}
+function setSessionUser(user) {
+    sessionStorage.setItem(SESSION_USER, String(user.id));
+}
+function logout() {
+    sessionStorage.removeItem(SESSION_USER);
+    closePortal();
+    showToast("Signed out successfully.", "success");
+    updateAuthNavigation();
+}
+function getWorkshopById(id) {
+    return workshops.find((workshop) => workshop.id === id);
+}
+function activeRegistrations(workshopId) {
+    return registrations.filter((registration) => registration.workshopId === workshopId && registration.status !== "cancelled");
+}
+function availableSeats(workshop) {
+    return Math.max(0, workshop.maximumSeats - activeRegistrations(workshop.id).length);
+}
+function getInitials(name) {
+    return name.split(/\s+/).filter((part) => part.length > 0).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
+}
+function escapeCsv(value) {
+    const text = String(value).replace(/"/g, "\"\"");
+    return `"${text}"`;
+}
+function showToast(message, tone = "success") {
+    const container = document.querySelector("#toastContainer");
+    if (container === null)
+        return;
+    const toneClass = tone === "error" ? "text-bg-danger" : tone === "info" ? "text-bg-primary" : "text-bg-success";
+    const toast = document.createElement("div");
+    toast.className = `toast align-items-center ${toneClass} border-0`;
+    toast.setAttribute("role", "alert");
+    toast.innerHTML = `<div class="d-flex"><div class="toast-body"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+    const body = toast.querySelector(".toast-body");
+    if (body !== null)
+        body.textContent = message;
+    container.appendChild(toast);
+    const bootstrapToast = window.bootstrap;
+    bootstrapToast?.Toast.getOrCreateInstance(toast).show();
+    window.setTimeout(() => toast.remove(), 4200);
+}
+// Public homepage workshop cards remain dynamically rendered from typed workshop data.
+function renderPublicWorkshops() {
+    const grid = document.querySelector("#workshopGrid");
+    if (grid === null)
+        return;
+    grid.innerHTML = "";
+    workshops.filter((workshop) => workshop.status === "available").forEach((workshop) => {
+        const column = document.createElement("div");
+        column.className = "col-12 col-md-6 col-lg-3";
+        column.innerHTML = `
+      <article class="workshop-card">
+        <div class="workshop-art ${workshop.artClass}">
+          ${workshop.badge ? `<span class="popular-badge"><i class="bi bi-stars"></i>${workshop.badge}</span>` : ""}
+          <div class="tech-logo"><i class="bi ${workshop.icon}"></i></div>
+        </div>
+        <div class="workshop-body">
+          <div class="workshop-meta-top"><span class="level-badge">${workshop.difficulty}</span><small>${availableSeats(workshop)} seats</small></div>
+          <h3></h3><p class="workshop-description"></p>
+          <div class="workshop-details">
+            <span><i class="bi bi-calendar3"></i><span class="public-date"></span></span>
+            <span><i class="bi bi-clock"></i>${workshop.duration}</span>
+            <span><i class="bi bi-camera-video"></i>${workshop.mode}</span>
+          </div>
+          <div class="workshop-footer"><span class="workshop-price"><small>Workshop fee</small><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></span>
+          <button type="button" class="workshop-register" data-workshop-id="${workshop.id}" ${availableSeats(workshop) === 0 ? "disabled" : ""}>Register Now <i class="bi bi-arrow-right"></i></button></div>
+        </div>
+      </article>`;
+        const title = column.querySelector("h3");
+        const description = column.querySelector(".workshop-description");
+        const date = column.querySelector(".public-date");
+        if (title !== null)
+            title.textContent = workshop.title;
+        if (description !== null)
+            description.textContent = workshop.description;
+        if (date !== null)
+            date.textContent = displayDate(workshop.date);
+        column.querySelector(".workshop-register")?.addEventListener("click", () => {
+            const user = getSessionUser();
+            if (user?.role === "user") {
+                openPortal("user", "explore");
+                window.setTimeout(() => openRegistrationModal(workshop.id), 100);
+            }
+            else {
+                openAuth("login", "user");
+            }
+        });
+        grid.appendChild(column);
+    });
+}
+function populatePublicDropdown() {
+    const select = document.querySelector("#workshopSelect");
+    if (select === null)
+        return;
+    Array.from(select.querySelectorAll("option:not([value=\"\"])")).forEach((option) => option.remove());
+    workshops.filter((workshop) => workshop.status === "available").forEach((workshop) => {
+        const option = document.createElement("option");
+        option.value = String(workshop.id);
+        option.textContent = `${workshop.title} — ${displayDate(workshop.date)}`;
+        select.appendChild(option);
+    });
+}
+function openPortal(role, view) {
+    const root = document.querySelector("#portalRoot");
+    if (root === null)
+        return;
+    root.classList.add("open");
+    document.body.classList.add("portal-open");
+    if (role === "user")
+        renderUserPortal(view);
+    else
+        renderAdminPortal(view);
+    updateAuthNavigation();
+}
+function closePortal() {
+    document.querySelector("#portalRoot")?.classList.remove("open");
+    document.body.classList.remove("portal-open");
+}
+function openAuth(mode, tab = "user") {
+    const root = document.querySelector("#portalRoot");
+    if (root === null)
+        return;
+    root.classList.add("open");
+    document.body.classList.add("portal-open");
+    root.innerHTML = `
+    <section class="auth-screen">
+      <div class="auth-visual">
+        <div class="auth-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div>
+        <div class="auth-copy"><h1>Learn today.<br>Lead tomorrow.</h1><p>Join practical weekend workshops led by industry experts and build skills you can use immediately.</p></div>
+        <div class="auth-icons"><span><i class="bi bi-cup-hot"></i></span><span><i class="bi bi-braces"></i></span><span><i class="bi bi-shield-shaded"></i></span><span><i class="bi bi-bar-chart-line-fill"></i></span></div>
+      </div>
+      <div class="auth-panel">
+        <button type="button" class="demo-close auth-close" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        <div class="auth-card">
+          <span class="section-label">${mode === "login" ? "WELCOME BACK" : "CREATE ACCOUNT"}</span>
+          <h2>${mode === "login" ? "Sign in to Skillora" : "Start learning today"}</h2>
+          <p>${mode === "login" ? "Choose a portal and continue to your workspace." : "Create a normal user account. Admin accounts are not created publicly."}</p>
+          ${mode === "login" ? `<div class="auth-tabs"><button type="button" data-auth-tab="user" class="${tab === "user" ? "active" : ""}">User Login</button><button type="button" data-auth-tab="admin" class="${tab === "admin" ? "active" : ""}">Admin Login</button></div>` : ""}
+          <form class="auth-form" id="authForm" novalidate>
+            ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Full Name</label><input id="signupName" class="form-control" maxlength="60" autocomplete="name"></div>` : ""}
+            <div class="mb-3"><label class="form-label">Email address</label><input id="authEmail" class="form-control" type="email" autocomplete="email" placeholder="you@example.com"></div>
+            ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Phone Number</label><input id="signupPhone" class="form-control" inputmode="numeric" maxlength="10" autocomplete="tel"></div>` : ""}
+            <div class="mb-1"><label class="form-label">Password</label><div class="password-wrap"><input id="authPassword" class="form-control" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="Enter password"><button type="button" class="password-toggle" aria-label="Show password"><i class="bi bi-eye"></i></button></div></div>
+            ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Experience level</label><select id="signupLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>` : ""}
+            <div id="authError" class="field-error"></div>
+            ${mode === "login" ? `<div class="auth-options"><label><input type="checkbox"> Remember this session</label><button type="button" id="demoFill">Use demo</button></div>` : ""}
+            <button type="submit" class="auth-submit">${mode === "login" ? "Login" : "Create Account"} <i class="bi bi-arrow-right"></i></button>
+          </form>
+          <div class="auth-switch">${mode === "login" ? `New to Skillora? <button type="button" id="switchSignup">Create an account</button>` : `Already registered? <button type="button" id="switchLogin">Sign in</button>`}</div>
+          ${mode === "login" ? `<div class="demo-box"><strong>Demo accounts</strong><br>User: user@skillora.demo / User@123<br>Admin: admin@skillora.demo / Admin@123</div>` : ""}
+        </div>
+      </div>
+    </section>`;
+    let authMode = tab;
+    root.querySelector(".auth-close")?.addEventListener("click", closePortal);
+    root.querySelectorAll("[data-auth-tab]").forEach((button) => {
+        button.addEventListener("click", () => {
+            authMode = button.dataset.authTab === "admin" ? "admin" : "user";
+            root.querySelectorAll("[data-auth-tab]").forEach((item) => item.classList.remove("active"));
+            button.classList.add("active");
+        });
+    });
+    root.querySelector(".password-toggle")?.addEventListener("click", () => {
+        const password = root.querySelector("#authPassword");
+        const icon = root.querySelector(".password-toggle i");
+        if (password === null)
+            return;
+        password.type = password.type === "password" ? "text" : "password";
+        if (icon !== null)
+            icon.className = password.type === "password" ? "bi bi-eye" : "bi bi-eye-slash";
+    });
+    root.querySelector("#demoFill")?.addEventListener("click", () => {
+        const email = root.querySelector("#authEmail");
+        const password = root.querySelector("#authPassword");
+        if (email !== null)
+            email.value = authMode === "admin" ? "admin@skillora.demo" : "user@skillora.demo";
+        if (password !== null)
+            password.value = authMode === "admin" ? "Admin@123" : "User@123";
+    });
+    root.querySelector("#switchSignup")?.addEventListener("click", () => openAuth("signup"));
+    root.querySelector("#switchLogin")?.addEventListener("click", () => openAuth("login"));
+    root.querySelector("#authForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const error = root.querySelector("#authError");
+        const email = root.querySelector("#authEmail")?.value.trim().toLowerCase() ?? "";
+        const password = root.querySelector("#authPassword")?.value ?? "";
+        if (mode === "signup") {
+            const name = root.querySelector("#signupName")?.value.trim() ?? "";
+            const phone = root.querySelector("#signupPhone")?.value.trim() ?? "";
+            if (name.length < 3 || !/^[A-Za-z][A-Za-z\s'-]+$/.test(name)) {
+                if (error !== null)
+                    error.textContent = "Enter a valid full name.";
+                return;
+            }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+                if (error !== null)
+                    error.textContent = "Enter a valid email address.";
+                return;
+            }
+            if (!/^[0-9]{10}$/.test(phone)) {
+                if (error !== null)
+                    error.textContent = "Phone number must contain 10 digits.";
+                return;
+            }
+            if (password.length < 6) {
+                if (error !== null)
+                    error.textContent = "Password must be at least 6 characters.";
+                return;
+            }
+            if (users.some((user) => user.email.toLowerCase() === email)) {
+                if (error !== null)
+                    error.textContent = "An account already exists with this email.";
+                return;
+            }
+            const level = root.querySelector("#signupLevel")?.value ?? "Beginner";
+            const newUser = { id: users.length === 0 ? 1 : Math.max(...users.map((user) => user.id)) + 1, fullName: name, email, phone, password, role: "user", experienceLevel: level, createdAt: new Date().toISOString() };
+            users.push(newUser);
+            saveValue(STORAGE_USERS, users);
+            setSessionUser(newUser);
+            showToast("Your user account was created.", "success");
+            openPortal("user", "overview");
+            return;
+        }
+        if (email === "" || password === "") {
+            if (error !== null)
+                error.textContent = "Enter both email and password.";
+            return;
+        }
+        const user = users.find((candidate) => candidate.email.toLowerCase() === email && candidate.password === password);
+        if (user === undefined) {
+            if (error !== null)
+                error.textContent = "Invalid email or password.";
+            return;
+        }
+        if (authMode === "admin" && user.role !== "admin") {
+            if (error !== null)
+                error.textContent = "This account is not an administrator.";
+            return;
+        }
+        if (authMode === "user" && user.role === "admin") {
+            if (error !== null)
+                error.textContent = "Use the Admin Login tab for this account.";
+            return;
+        }
+        setSessionUser(user);
+        openPortal(user.role, "overview");
+    });
+}
+function updateAuthNavigation() {
+    const button = document.querySelector("#openAuthButton");
+    const user = getSessionUser();
+    if (button === null)
+        return;
+    if (user !== null) {
+        button.innerHTML = `${user.role === "admin" ? "Admin Portal" : "My Portal"} <i class="bi bi-grid"></i>`;
+    }
+    else {
+        button.innerHTML = `Login <i class="bi bi-box-arrow-in-right"></i>`;
+    }
+}
+function confirmAction(message) {
+    return window.confirm(message);
+}
+function statusBadge(status) {
+    return `<span class="status-badge status-${status.toLowerCase()}">${status.charAt(0).toUpperCase() + status.slice(1)}</span>`;
+}
+function generateRegistrationId() {
+    return registrations.length === 0 ? 1 : Math.max(...registrations.map((registration) => registration.id)) + 1;
+}
+function generateTicketId(workshop) {
+    const prefix = workshop.technology.slice(0, 2).toUpperCase();
+    let number = registrations.length + tickets.length + 124;
+    let candidate = `SKL-${prefix}-${String(number).padStart(6, "0")}`;
+    while (tickets.some((ticket) => ticket.id === candidate)) {
+        number += 1;
+        candidate = `SKL-${prefix}-${String(number).padStart(6, "0")}`;
+    }
+    return candidate;
+}
+function createOpaqueToken(ticketId, registrationId) {
+    const random = Math.random().toString(36).slice(2, 10);
+    return `SKV-${ticketId}-${registrationId}-${random}`.toUpperCase();
+}
+function registerForWorkshop(workshopId, userOverride) {
+    const user = userOverride ?? getSessionUser();
+    if (user === null || user.role !== "user") {
+        openAuth("login", "user");
+        return null;
+    }
+    const workshop = getWorkshopById(workshopId);
+    if (workshop === undefined || workshop.status !== "available") {
+        showToast("This workshop is not currently available.", "error");
+        return null;
+    }
+    if (availableSeats(workshop) <= 0) {
+        showToast("This workshop is fully booked.", "error");
+        return null;
+    }
+    const duplicate = registrations.some((registration) => registration.userId === user.id && registration.workshopId === workshopId && registration.status !== "cancelled");
+    if (duplicate) {
+        showToast("You have already registered for this workshop.", "error");
+        return null;
+    }
+    const id = generateRegistrationId();
+    const ticketId = generateTicketId(workshop);
+    const token = createOpaqueToken(ticketId, id);
+    const registration = {
+        id,
+        userId: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        workshopId,
+        experienceLevel: user.experienceLevel,
+        status: "confirmed",
+        registrationDate: new Date().toISOString(),
+        ticketId
+    };
+    const ticket = { id: ticketId, registrationId: id, verificationToken: token, status: "valid", qrValue: token, createdAt: new Date().toISOString() };
+    registrations.push(registration);
+    tickets.push(ticket);
+    saveValue(STORAGE_REGISTRATIONS, registrations);
+    saveValue(STORAGE_TICKETS, tickets);
+    showToast("Registration confirmed. Your ticket is ready.", "success");
+    renderPublicWorkshops();
+    updatePublicRegistrationCount();
+    showTicketModal(ticketId);
+    return registration;
+}
+function updatePublicRegistrationCount() {
+    const element = document.querySelector("#registrationCount");
+    if (element !== null)
+        element.textContent = String(registrations.length);
+}
+function setupPublicRegistration() {
+    const form = document.querySelector("#registrationForm");
+    const select = document.querySelector("#workshopSelect");
+    const name = document.querySelector("#fullName");
+    const email = document.querySelector("#email");
+    const phone = document.querySelector("#phone");
+    const level = document.querySelector("#experienceLevel");
+    const summary = document.querySelector("#summaryContent");
+    const updateSummary = () => {
+        if (summary === null || select === null)
+            return;
+        const workshop = getWorkshopById(Number(select.value));
+        if (workshop === undefined) {
+            summary.innerHTML = `<div class="summary-empty"><div class="summary-empty-icon"><i class="bi bi-journal-plus"></i></div><p>Select a workshop to see your registration details.</p></div>`;
+            return;
+        }
+        summary.innerHTML = `<div class="summary-workshop"><span class="summary-icon ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></span><div><small>SELECTED WORKSHOP</small><strong></strong></div></div>
+      <div class="summary-lines"><div class="summary-line"><span>Date</span><strong>${displayDate(workshop.date)}</strong></div><div class="summary-line"><span>Duration</span><strong>${workshop.duration}</strong></div><div class="summary-line"><span>Mode</span><strong>${workshop.mode}</strong></div><div class="summary-line"><span>Experience</span><strong>${level?.value ?? "Beginner"}</strong></div></div>
+      <div class="summary-total"><span>Total amount</span><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div>`;
+        const strong = summary.querySelector(".summary-workshop strong");
+        if (strong !== null)
+            strong.textContent = workshop.title;
+    };
+    select?.addEventListener("change", updateSummary);
+    level?.addEventListener("change", updateSummary);
+    document.querySelector("#resetButton")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        form?.reset();
+        if (level !== null)
+            level.value = "Beginner";
+        updateSummary();
+    });
+    form?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const user = getSessionUser();
+        if (user === null || user.role !== "user") {
+            openAuth("login", "user");
+            showToast("Sign in to complete your registration.", "info");
+            return;
+        }
+        if (name !== null)
+            name.value = user.fullName;
+        if (email !== null)
+            email.value = user.email;
+        if (phone !== null)
+            phone.value = user.phone;
+        if (select === null || select.value === "") {
+            showToast("Please select a workshop.", "error");
+            return;
+        }
+        registerForWorkshop(Number(select.value), user);
+    });
+    document.querySelectorAll("[data-workshop-id]").forEach((button) => {
+        button.addEventListener("click", () => {
+            if (select !== null) {
+                select.value = button.dataset.workshopId ?? "";
+                select.dispatchEvent(new Event("change"));
+                document.querySelector("#register")?.scrollIntoView({ behavior: "smooth" });
+            }
+        });
+    });
+    updateSummary();
+    updatePublicRegistrationCount();
+}
+function openRegistrationModal(workshopId) {
+    const user = getSessionUser();
+    const workshop = getWorkshopById(workshopId);
+    if (user === null || workshop === undefined)
+        return;
+    const root = document.querySelector("#portalRoot");
+    if (root === null)
+        return;
+    const modal = document.createElement("div");
+    modal.className = "modal fade";
+    modal.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border:0;border-radius:18px"><div class="modal-header"><h3 class="modal-title fs-5">Reserve your spot</h3><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="summary-workshop"><span class="summary-icon ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></span><div><small>WORKSHOP</small><strong>${workshop.title}</strong></div></div><div class="summary-lines"><div class="summary-line"><span>Participant</span><strong>${user.fullName}</strong></div><div class="summary-line"><span>Date</span><strong>${displayDate(workshop.date)}</strong></div><div class="summary-line"><span>Time</span><strong>${workshop.startTime} - ${workshop.endTime}</strong></div><div class="summary-line"><span>Available seats</span><strong>${availableSeats(workshop)}</strong></div></div><div class="summary-total"><span>Total</span><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="button" class="primary-small confirm-registration">Complete Registration</button></div></div></div>`;
+    root.appendChild(modal);
+    modal.querySelector(".confirm-registration")?.addEventListener("click", () => {
+        const result = registerForWorkshop(workshopId, user);
+        modal.querySelector("[data-bs-dismiss='modal']")?.click();
+        if (result !== null)
+            openPortal("user", "tickets");
+    });
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+function dashboardSidebar(user, active) {
+    const items = [
+        ["overview", "grid-1x2-fill", "Overview"],
+        ["explore", "compass", "Explore Workshops"],
+        ["workshops", "journal-bookmark", "My Workshops"],
+        ["tickets", "ticket-perforated", "My Tickets"],
+        ["profile", "person", "My Profile"]
+    ];
+    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav">${items.map((item) => `<button type="button" data-view="${item[0]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">${getInitials(user.fullName)}</div><div><strong>${user.fullName}</strong><small>User account</small></div></div><div class="dash-nav"><button type="button" data-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
+}
+function renderUserPortal(view) {
+    const user = getSessionUser();
+    const root = document.querySelector("#portalRoot");
+    if (user === null || user.role !== "user" || root === null) {
+        openAuth("login", "user");
+        return;
+    }
+    root.innerHTML = `<div class="dashboard-shell">${dashboardSidebar(user, view)}<main class="dashboard-main" id="userView"></main></div>`;
+    root.querySelectorAll("[data-view]").forEach((button) => {
+        button.addEventListener("click", () => renderUserPortal(button.dataset.view ?? "overview"));
+    });
+    root.querySelector("[data-logout]")?.addEventListener("click", logout);
+    if (view === "explore")
+        renderUserExplore();
+    else if (view === "workshops")
+        renderUserWorkshops("All");
+    else if (view === "tickets")
+        renderUserTickets();
+    else if (view === "profile")
+        renderUserProfile();
+    else
+        renderUserOverview();
+}
+function renderUserOverview() {
+    const user = getSessionUser();
+    const view = document.querySelector("#userView");
+    if (user === null || view === null)
+        return;
+    const mine = registrations.filter((registration) => registration.userId === user.id);
+    const active = mine.filter((registration) => registration.status !== "cancelled");
+    const completed = 0;
+    const mineTickets = tickets.filter((ticket) => mine.some((registration) => registration.ticketId === ticket.id));
+    const upcoming = active.filter((registration) => {
+        const workshop = getWorkshopById(registration.workshopId);
+        return workshop !== undefined && new Date(`${workshop.date}T23:59:00`).getTime() >= Date.now();
+    });
+    view.innerHTML = `<div class="dash-topbar"><div><h1>Welcome back, ${user.fullName}!</h1></div><div class="dash-actions"><div class="dash-search-wrap"><i class="bi bi-search"></i><input class="dash-search" id="overviewSearch" placeholder="Search workshops"></div><button class="icon-btn" type="button" aria-label="Notifications"><i class="bi bi-bell"></i></button></div></div>
+    <div class="stat-grid">
+      ${statCard("journal-check", String(active.length), "Registered Workshops")}
+      ${statCard("calendar-event", String(upcoming.length), "Upcoming Workshops")}
+      ${statCard("patch-check", String(completed), "Completed Workshops")}
+      ${statCard("ticket-perforated", String(mineTickets.filter((ticket) => ticket.status === "valid").length), "Available Tickets")}
+    </div>
+    <div class="content-grid"><section class="dash-card"><div class="dash-card-head"><h2>Upcoming workshops</h2><button type="button" class="text-primary border-0 bg-transparent" data-go-explore>View all</button></div><div class="dash-card-body" id="upcomingCards"></div></section><section class="dash-card"><div class="dash-card-head"><h2>Quick access</h2></div><div class="dash-card-body"><button class="primary-small w-100 mb-2" type="button" data-go-tickets><i class="bi bi-ticket-perforated"></i> View My Tickets</button><button class="btn btn-light w-100" type="button" data-go-workshops>Manage Registrations</button></div></section></div>`;
+    view.querySelector("[data-go-explore]")?.addEventListener("click", () => renderUserPortal("explore"));
+    view.querySelector("[data-go-tickets]")?.addEventListener("click", () => renderUserPortal("tickets"));
+    view.querySelector("[data-go-workshops]")?.addEventListener("click", () => renderUserPortal("workshops"));
+    const upcomingCards = view.querySelector("#upcomingCards");
+    if (upcomingCards === null)
+        return;
+    if (upcoming.length === 0) {
+        upcomingCards.innerHTML = `<div class="empty-state"><div><i class="bi bi-calendar2-x"></i>No upcoming workshops yet.</div></div>`;
+    }
+    else {
+        upcomingCards.innerHTML = `<div class="dashboard-workshop-grid">${upcoming.slice(0, 3).map((registration) => {
+            const workshop = getWorkshopById(registration.workshopId);
+            return workshop === undefined ? "" : `<article class="mini-workshop"><div class="mini-art ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></div><div class="mini-body"><h3>${workshop.title}</h3><p>${displayDate(workshop.date)} • ${workshop.startTime}</p><div class="mini-meta">${statusBadge(registration.status)}<button type="button" class="border-0 bg-transparent text-primary" data-ticket="${registration.ticketId}">Ticket</button></div></div></article>`;
+        }).join("")}</div>`;
+    }
+    view.querySelectorAll("[data-ticket]").forEach((button) => button.addEventListener("click", () => showTicketModal(button.dataset.ticket ?? "")));
+}
+function statCard(icon, value, label) {
+    return `<article class="stat-card"><div class="stat-card-head"><div class="stat-icon"><i class="bi bi-${icon}"></i></div></div><strong>${value}</strong><span>${label}</span></article>`;
+}
+function renderUserExplore() {
+    const user = getSessionUser();
+    const view = document.querySelector("#userView");
+    if (user === null || view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>Explore Workshops</h1></div><div class="filter-bar"><input id="workshopSearch" class="form-control filter-search" placeholder="Search workshops"><select id="workshopFilter" class="form-select"><option value="">All levels</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div id="userWorkshopGrid" class="user-workshop-grid"></div>`;
+    const render = () => {
+        const search = (view.querySelector("#workshopSearch")?.value ?? "").trim().toLowerCase();
+        const level = view.querySelector("#workshopFilter")?.value ?? "";
+        const grid = view.querySelector("#userWorkshopGrid");
+        if (grid === null)
+            return;
+        const filtered = workshops.filter((workshop) => workshop.status === "available" &&
+            (level === "" || workshop.difficulty === level) &&
+            (`${workshop.title} ${workshop.description} ${workshop.technology}`).toLowerCase().includes(search));
+        grid.innerHTML = filtered.map((workshop) => {
+            const registered = registrations.some((registration) => registration.userId === user.id && registration.workshopId === workshop.id && registration.status !== "cancelled");
+            return `<article class="user-workshop-card"><div class="mini-art ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></div><div class="mini-body"><span class="level-badge">${workshop.difficulty}</span><h3>${workshop.title}</h3><p>${workshop.description}</p><div class="workshop-detail"><span><i class="bi bi-calendar3"></i> ${displayDate(workshop.date)}</span><span><i class="bi bi-clock"></i> ${workshop.duration}</span></div><div class="workshop-detail"><span><i class="bi bi-camera-video"></i> ${workshop.mode}</span><span><i class="bi bi-person"></i> ${availableSeats(workshop)} seats</span></div><div class="card-actions"><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong>${registered ? `<span class="status-badge registered-badge">Registered</span>` : `<button type="button" class="primary-small" data-register="${workshop.id}" ${availableSeats(workshop) === 0 ? "disabled" : ""}>Register Now</button>`}</div></div></article>`;
+        }).join("") || `<div class="empty-state w-100"><div><i class="bi bi-search"></i>No workshops match your filters.</div></div>`;
+        grid.querySelectorAll("[data-register]").forEach((button) => button.addEventListener("click", () => openRegistrationModal(Number(button.dataset.register))));
+    };
+    view.querySelector("#workshopSearch")?.addEventListener("input", render);
+    view.querySelector("#workshopFilter")?.addEventListener("change", render);
+    render();
+}
+function renderUserWorkshops(tab) {
+    const user = getSessionUser();
+    const view = document.querySelector("#userView");
+    if (user === null || view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>My Workshops</h1></div><div class="tabs"><button type="button" data-tab="All">All</button><button type="button" data-tab="Upcoming">Upcoming</button><button type="button" data-tab="Completed">Completed</button><button type="button" data-tab="Cancelled">Cancelled</button></div><div id="registrationList" class="registration-list"></div>`;
+    view.querySelectorAll("[data-tab]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.tab === tab);
+        button.addEventListener("click", () => renderUserWorkshops(button.dataset.tab));
+    });
+    const list = view.querySelector("#registrationList");
+    if (list === null)
+        return;
+    let mine = registrations.filter((registration) => registration.userId === user.id);
+    if (tab === "Cancelled")
+        mine = mine.filter((registration) => registration.status === "cancelled");
+    if (tab === "Upcoming")
+        mine = mine.filter((registration) => {
+            const workshop = getWorkshopById(registration.workshopId);
+            return registration.status !== "cancelled" && workshop !== undefined && new Date(`${workshop.date}T23:59:00`).getTime() >= Date.now();
+        });
+    if (tab === "Completed")
+        mine = mine.filter((registration) => registration.attendedAt !== undefined);
+    if (mine.length === 0) {
+        list.innerHTML = `<div class="empty-state"><div><i class="bi bi-journal-x"></i>No registrations in this category.</div></div>`;
+        return;
+    }
+    list.innerHTML = mine.map((registration) => {
+        const workshop = getWorkshopById(registration.workshopId);
+        if (workshop === undefined)
+            return "";
+        return `<article class="registration-row"><div><strong>${workshop.title}</strong><small>${displayDate(workshop.date)} • ${workshop.startTime}</small></div><div><strong>${registration.id.toString().padStart(5, "0")}</strong><small>Registration ID</small></div><div>${statusBadge(registration.status)}<small>${registration.ticketId}</small></div><div class="row-actions"><button type="button" data-view-ticket="${registration.ticketId}">View Ticket</button>${registration.status !== "cancelled" ? `<button type="button" class="danger" data-cancel="${registration.id}">Cancel</button>` : ""}</div></article>`;
+    }).join("");
+    list.querySelectorAll("[data-view-ticket]").forEach((button) => button.addEventListener("click", () => showTicketModal(button.dataset.viewTicket ?? "")));
+    list.querySelectorAll("[data-cancel]").forEach((button) => button.addEventListener("click", () => {
+        const id = Number(button.dataset.cancel);
+        if (!confirmAction("Cancel this registration? The seat will be returned to availability."))
+            return;
+        cancelRegistration(id);
+        renderUserWorkshops("All");
+    }));
+}
+function cancelRegistration(registrationId) {
+    const registration = registrations.find((item) => item.id === registrationId);
+    if (registration === undefined)
+        return;
+    const currentUser = getSessionUser();
+    if (currentUser !== null && currentUser.role === "user" && registration.userId !== currentUser.id)
+        return;
+    registration.status = "cancelled";
+    const ticket = tickets.find((item) => item.registrationId === registrationId);
+    if (ticket !== undefined)
+        ticket.status = "cancelled";
+    saveValue(STORAGE_REGISTRATIONS, registrations);
+    saveValue(STORAGE_TICKETS, tickets);
+    renderPublicWorkshops();
+    showToast("Registration cancelled. The seat is available again.", "info");
+}
+function renderUserTickets() {
+    const user = getSessionUser();
+    const view = document.querySelector("#userView");
+    if (user === null || view === null)
+        return;
+    const mine = registrations.filter((registration) => registration.userId === user.id);
+    view.innerHTML = `<div class="dash-topbar"><h1>My Tickets</h1></div><div class="registration-list" id="ticketList"></div>`;
+    const list = view.querySelector("#ticketList");
+    if (list === null)
+        return;
+    if (mine.length === 0) {
+        list.innerHTML = `<div class="empty-state"><div><i class="bi bi-ticket-perforated"></i>You do not have any tickets yet.</div></div>`;
+        return;
+    }
+    list.innerHTML = mine.map((registration) => {
+        const workshop = getWorkshopById(registration.workshopId);
+        return workshop === undefined ? "" : `<article class="registration-row"><div><strong>${workshop.title}</strong><small>${displayDate(workshop.date)}</small></div><div><strong>${registration.ticketId}</strong><small>Ticket ID</small></div><div>${statusBadge(registration.status)}</div><div class="row-actions"><button type="button" data-ticket="${registration.ticketId}">View Ticket</button></div></article>`;
+    }).join("");
+    list.querySelectorAll("[data-ticket]").forEach((button) => button.addEventListener("click", () => showTicketModal(button.dataset.ticket ?? "")));
+}
+function renderUserProfile() {
+    const user = getSessionUser();
+    const view = document.querySelector("#userView");
+    if (user === null || view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>My Profile</h1></div><section class="dash-card profile-card"><div class="profile-head"><div class="profile-avatar">${getInitials(user.fullName)}</div><div><h2 class="fs-5 mb-1">${user.fullName}</h2><span class="text-secondary fs-12">${user.email}</span></div></div><form class="profile-form" id="profileForm"><div class="profile-form-grid"><div><label class="form-label">Full Name</label><input id="profileName" class="form-control" value="${user.fullName}" maxlength="60"></div><div><label class="form-label">Email</label><input class="form-control" value="${user.email}" disabled></div><div><label class="form-label">Phone</label><input id="profilePhone" class="form-control" value="${user.phone}" maxlength="10"></div><div><label class="form-label">Experience Level</label><select id="profileLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div><div id="profileError" class="field-error"></div><button type="submit" class="primary-small mt-3">Save Changes</button></form></section>`;
+    const level = view.querySelector("#profileLevel");
+    if (level !== null)
+        level.value = user.experienceLevel;
+    view.querySelector("#profileForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = view.querySelector("#profileName")?.value.trim() ?? "";
+        const phone = view.querySelector("#profilePhone")?.value.trim() ?? "";
+        const profileLevel = view.querySelector("#profileLevel")?.value ?? "Beginner";
+        const error = view.querySelector("#profileError");
+        if (name.length < 3) {
+            if (error !== null)
+                error.textContent = "Name must contain at least 3 characters.";
+            return;
+        }
+        if (!/^[0-9]{10}$/.test(phone)) {
+            if (error !== null)
+                error.textContent = "Enter exactly 10 digits.";
+            return;
+        }
+        user.fullName = name;
+        user.phone = phone;
+        user.experienceLevel = profileLevel;
+        users = users.map((item) => item.id === user.id ? user : item);
+        saveValue(STORAGE_USERS, users);
+        registrations.filter((registration) => registration.userId === user.id).forEach((registration) => {
+            registration.fullName = user.fullName;
+            registration.phone = user.phone;
+            registration.experienceLevel = user.experienceLevel;
+        });
+        saveValue(STORAGE_REGISTRATIONS, registrations);
+        showToast("Profile updated.", "success");
+        renderUserProfile();
+    });
+}
+function showTicketModal(ticketId) {
+    const ticket = tickets.find((item) => item.id === ticketId);
+    const registration = ticket === undefined ? undefined : registrations.find((item) => item.id === ticket.registrationId);
+    if (ticket === undefined || registration === undefined)
+        return;
+    const workshop = getWorkshopById(registration.workshopId);
+    if (workshop === undefined)
+        return;
+    const root = document.querySelector("#portalRoot");
+    if (root === null) {
+        openPortal("user", "tickets");
+    }
+    const modal = document.createElement("div");
+    modal.className = "modal fade";
+    modal.innerHTML = `<div class="modal-dialog modal-dialog-centered ticket-modal-dialog"><div class="modal-content ticket-modal"><div class="modal-body p-3"><div id="printTicket" class="ticket ${ticket.status === "cancelled" ? "cancelled" : ""}"><div class="cancelled-watermark">CANCELLED</div><div class="ticket-main"><div class="ticket-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span>Skillora</div><div class="ticket-title-row"><span class="ticket-tech"><i class="bi ${workshop.icon}"></i></span><div><small class="text-secondary">WORKSHOP TICKET</small><h2>${workshop.title}</h2></div></div><div class="ticket-details"><div class="ticket-detail"><small>Participant</small><strong>${registration.fullName}</strong></div><div class="ticket-detail"><small>Date</small><strong>${displayDate(workshop.date)}</strong></div><div class="ticket-detail"><small>Time</small><strong>${workshop.startTime} - ${workshop.endTime}</strong></div><div class="ticket-detail"><small>Mode</small><strong>${workshop.mode}</strong></div><div class="ticket-detail"><small>Fee</small><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div><div class="ticket-detail"><small>Registration</small><strong>${registration.ticketId}</strong></div></div></div><div class="ticket-stub"><div id="ticketQr"></div><small>${ticket.status === "cancelled" ? "Cancelled ticket" : "Unique ticket ID"}</small><strong>${ticket.id}</strong></div></div><div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button type="button" class="btn btn-outline-primary" id="printTicketButton"><i class="bi bi-printer"></i> Print</button><button type="button" class="btn btn-primary-brand" id="downloadTicketButton"><i class="bi bi-download"></i> Download PDF</button></div></div></div></div>`;
+    (root ?? document.body).appendChild(modal);
+    const qrElement = modal.querySelector("#ticketQr");
+    if (qrElement !== null) {
+        new QRCode(qrElement, { text: ticket.qrValue, width: 145, height: 145, colorDark: "#241f57", colorLight: "#ffffff", correctLevel: 2 });
+    }
+    modal.querySelector("#printTicketButton")?.addEventListener("click", () => {
+        const ticketElement = modal.querySelector("#printTicket");
+        if (ticketElement !== null)
+            window.print();
+    });
+    modal.querySelector("#downloadTicketButton")?.addEventListener("click", () => {
+        const ticketElement = modal.querySelector("#printTicket");
+        if (ticketElement === null)
+            return;
+        void html2pdf().from(ticketElement).set({ margin: 8, filename: `${ticket.id}.pdf`, image: { type: "jpeg", quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" } }).save();
+    });
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+function adminSidebar(active) {
+    const items = [
+        ["overview", "grid-1x2-fill", "Dashboard"],
+        ["workshops", "journal-bookmark", "Manage Workshops"],
+        ["registrations", "clipboard-check", "Registrations"],
+        ["users", "people", "Users"],
+        ["verify", "qr-code-scan", "Ticket Verification"],
+        ["reports", "graph-up", "Reports"],
+        ["settings", "gear", "Settings"]
+    ];
+    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav">${items.map((item) => `<button type="button" data-admin-view="${item[0]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">SA</div><div><strong>Skillora Admin</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
+}
+function renderAdminPortal(view) {
+    const user = getSessionUser();
+    const root = document.querySelector("#portalRoot");
+    if (user === null || user.role !== "admin" || root === null) {
+        openAuth("login", "admin");
+        return;
+    }
+    root.innerHTML = `<div class="dashboard-shell">${adminSidebar(view)}<main class="dashboard-main" id="adminView"></main></div>`;
+    root.querySelectorAll("[data-admin-view]").forEach((button) => button.addEventListener("click", () => renderAdminPortal(button.dataset.adminView ?? "overview")));
+    root.querySelector("[data-admin-logout]")?.addEventListener("click", logout);
+    if (view === "workshops")
+        renderAdminWorkshops();
+    else if (view === "registrations")
+        renderAdminRegistrations();
+    else if (view === "users")
+        renderAdminUsers();
+    else if (view === "verify")
+        renderTicketVerification();
+    else if (view === "reports")
+        renderAdminReports();
+    else if (view === "settings")
+        renderAdminSettings();
+    else
+        renderAdminOverview();
+}
+function renderAdminOverview() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    const confirmed = registrations.filter((registration) => registration.status === "confirmed").length;
+    const cancelled = registrations.filter((registration) => registration.status === "cancelled").length;
+    const pending = registrations.filter((registration) => registration.status === "pending").length;
+    const regularUsers = users.filter((user) => user.role === "user").length;
+    const seatTotal = workshops.reduce((total, workshop) => workshop.status === "available" ? total + availableSeats(workshop) : total, 0);
+    const registrationValue = registrations.filter((registration) => registration.status !== "cancelled").reduce((total, registration) => {
+        const workshop = getWorkshopById(registration.workshopId);
+        return total + (workshop?.fee ?? 0);
+    }, 0);
+    view.innerHTML = `<div class="dash-topbar"><h1>Admin Dashboard</h1><div class="dash-actions"><div class="dash-search-wrap"><i class="bi bi-search"></i><input class="dash-search" id="adminSearch" placeholder="Search"></div><div class="dash-avatar">SA</div></div></div>
+    <div class="stat-grid">${statCard("people", String(regularUsers), "Total Users")}${statCard("journal-bookmark", String(workshops.length), "Total Workshops")}${statCard("clipboard-check", String(registrations.length), "Total Registrations")}${statCard("patch-check", String(confirmed), "Confirmed Registrations")}${statCard("x-circle", String(cancelled), "Cancelled Registrations")}${statCard("person-check", String(seatTotal), "Available Seats")}${statCard("currency-rupee", `₹${registrationValue.toLocaleString("en-IN")}`, "Calculated Registration Value")}${statCard("hourglass", String(pending), "Pending Registrations")}</div>
+    <div class="chart-grid mt-3"><section class="dash-card"><div class="dash-card-head"><h2>Workshop registrations</h2></section><section class="dash-card"><div class="dash-card-head"><h2>Registration status</h2></div></section></div>`;
+    // Build chart cards separately so no fake values are inserted.
+    const cards = view.querySelectorAll(".chart-grid .dash-card");
+    if (cards[0] !== undefined)
+        cards[0].innerHTML += `<div class="dash-card-body chart-box"><canvas id="barChart"></canvas></div>`;
+    if (cards[1] !== undefined)
+        cards[1].innerHTML += `<div class="dash-card-body chart-box"><canvas id="doughnutChart"></canvas></div>`;
+    const barCanvas = view.querySelector("#barChart");
+    const doughnutCanvas = view.querySelector("#doughnutChart");
+    if (barCanvas !== null) {
+        const labels = workshops.map((workshop) => workshop.title);
+        const counts = workshops.map((workshop) => activeRegistrations(workshop.id).length);
+        new Chart(barCanvas, { type: "bar", data: { labels, datasets: [{ label: "Registrations", data: counts, backgroundColor: "#635bff", borderRadius: 8 }] }, options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+    }
+    if (doughnutCanvas !== null) {
+        new Chart(doughnutCanvas, { type: "doughnut", data: { labels: ["Confirmed", "Pending", "Cancelled"], datasets: [{ label: "Status", data: [confirmed, pending, cancelled], backgroundColor: ["#12b76a", "#f79009", "#ef4444"] }] }, options: { maintainAspectRatio: false, cutout: "68%" } });
+    }
+}
+function renderAdminWorkshops() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>Manage Workshops</h1><button type="button" class="primary-small" id="addWorkshopButton"><i class="bi bi-plus-lg"></i> Add Workshop</button></div><div class="dash-card"><div class="table-wrap"><table class="admin-table"><thead><tr><th>Workshop</th><th>Date / Time</th><th>Fee</th><th>Seats</th><th>Status</th><th>Actions</th></tr></thead><tbody id="adminWorkshopRows"></tbody></table></div></div>`;
+    const rows = view.querySelector("#adminWorkshopRows");
+    if (rows === null)
+        return;
+    const renderRows = () => {
+        rows.innerHTML = workshops.map((workshop) => `<tr><td><strong>${workshop.title}</strong><br><small>${workshop.difficulty} • ${workshop.mode}</small></td><td>${displayDate(workshop.date)}<br><small>${workshop.startTime} - ${workshop.endTime}</small></td><td>₹${workshop.fee.toLocaleString("en-IN")}</td><td>${availableSeats(workshop)} / ${workshop.maximumSeats}</td><td><span class="status-badge ${workshop.status === "available" ? "status-confirmed" : "status-cancelled"}">${workshop.status}</span></td><td><div class="table-actions"><button type="button" title="Edit" data-edit-workshop="${workshop.id}"><i class="bi bi-pencil"></i></button><button type="button" title="Archive" data-archive-workshop="${workshop.id}"><i class="bi bi-box-arrow-in-down"></i></button><button type="button" title="Delete" data-delete-workshop="${workshop.id}"><i class="bi bi-trash"></i></button></div></td></tr>`).join("");
+        rows.querySelectorAll("[data-edit-workshop]").forEach((button) => button.addEventListener("click", () => openWorkshopEditor(Number(button.dataset.editWorkshop))));
+        rows.querySelectorAll("[data-archive-workshop]").forEach((button) => button.addEventListener("click", () => {
+            const workshop = getWorkshopById(Number(button.dataset.archiveWorkshop));
+            if (workshop === undefined)
+                return;
+            workshop.status = workshop.status === "available" ? "archived" : "available";
+            saveValue(STORAGE_WORKSHOPS, workshops);
+            renderPublicWorkshops();
+            renderAdminWorkshops();
+            showToast(workshop.status === "archived" ? "Workshop archived." : "Workshop restored.", "info");
+        }));
+        rows.querySelectorAll("[data-delete-workshop]").forEach((button) => button.addEventListener("click", () => {
+            const id = Number(button.dataset.deleteWorkshop);
+            if (registrations.some((registration) => registration.workshopId === id)) {
+                showToast("Workshops with registrations cannot be deleted.", "error");
+                return;
+            }
+            if (!confirmAction("Delete this workshop permanently?"))
+                return;
+            workshops = workshops.filter((workshop) => workshop.id !== id);
+            saveValue(STORAGE_WORKSHOPS, workshops);
+            renderPublicWorkshops();
+            renderAdminWorkshops();
+        }));
+    };
+    view.querySelector("#addWorkshopButton")?.addEventListener("click", () => openWorkshopEditor(null));
+    renderRows();
+}
+function openWorkshopEditor(id) {
+    const workshop = id === null ? undefined : getWorkshopById(id);
+    const root = document.querySelector("#portalRoot");
+    if (root === null)
+        return;
+    const modal = document.createElement("div");
+    modal.className = "modal fade";
+    modal.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border:0;border-radius:18px"><div class="modal-header"><h3 class="modal-title fs-5">${workshop === undefined ? "Add Workshop" : "Edit Workshop"}</h3><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><form id="workshopEditor"><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label">Workshop title</label><input id="editTitle" class="form-control" value="${workshop?.title ?? ""}" required></div><div class="col-md-6"><label class="form-label">Technology</label><input id="editTechnology" class="form-control" value="${workshop?.technology ?? ""}" required></div><div class="col-12"><label class="form-label">Description</label><textarea id="editDescription" class="form-control" rows="3">${workshop?.description ?? ""}</textarea></div><div class="col-md-4"><label class="form-label">Date</label><input id="editDate" type="date" class="form-control" value="${workshop?.date ?? isoDate(getNextSaturday(0))}"></div><div class="col-md-4"><label class="form-label">Start time</label><input id="editStart" type="time" class="form-control" value="${workshop?.startTime ?? "10:00"}"></div><div class="col-md-4"><label class="form-label">End time</label><input id="editEnd" type="time" class="form-control" value="${workshop?.endTime ?? "16:00"}"></div><div class="col-md-3"><label class="form-label">Fee</label><input id="editFee" type="number" min="0" class="form-control" value="${workshop?.fee ?? 999}"></div><div class="col-md-3"><label class="form-label">Maximum seats</label><input id="editSeats" type="number" min="1" class="form-control" value="${workshop?.maximumSeats ?? 30}"></div><div class="col-md-3"><label class="form-label">Mode</label><select id="editMode" class="form-select"><option>Live Online</option><option>On Campus</option><option>Hybrid</option></select></div><div class="col-md-3"><label class="form-label">Experience</label><select id="editLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="col-md-6"><label class="form-label">Duration</label><input id="editDuration" class="form-control" value="${workshop?.duration ?? "6 Hours"}"></div><div class="col-md-6"><label class="form-label">Status</label><select id="editStatus" class="form-select"><option value="available">Available</option><option value="archived">Archived</option></select></div></div><div id="workshopEditorError" class="field-error"></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="primary-small">Save Workshop</button></div></form></div></div>`;
+    root.appendChild(modal);
+    const mode = modal.querySelector("#editMode");
+    const level = modal.querySelector("#editLevel");
+    const status = modal.querySelector("#editStatus");
+    if (mode !== null && workshop !== undefined)
+        mode.value = workshop.mode;
+    if (level !== null && workshop !== undefined)
+        level.value = workshop.difficulty;
+    if (status !== null && workshop !== undefined)
+        status.value = workshop.status;
+    modal.querySelector("#workshopEditor")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const title = modal.querySelector("#editTitle")?.value.trim() ?? "";
+        const technology = modal.querySelector("#editTechnology")?.value.trim() ?? "";
+        const description = modal.querySelector("#editDescription")?.value.trim() ?? "";
+        const date = modal.querySelector("#editDate")?.value ?? "";
+        const startTime = modal.querySelector("#editStart")?.value ?? "";
+        const endTime = modal.querySelector("#editEnd")?.value ?? "";
+        const fee = Number(modal.querySelector("#editFee")?.value ?? 0);
+        const seats = Number(modal.querySelector("#editSeats")?.value ?? 0);
+        const duration = modal.querySelector("#editDuration")?.value.trim() ?? "";
+        const modeValue = mode?.value ?? "Live Online";
+        const levelValue = level?.value ?? "Beginner";
+        const statusValue = status?.value === "archived" ? "archived" : "available";
+        const error = modal.querySelector("#workshopEditorError");
+        if (title === "" || technology === "" || date === "" || startTime === "" || endTime === "" || duration === "") {
+            if (error !== null)
+                error.textContent = "Complete all required workshop fields.";
+            return;
+        }
+        if (endTime <= startTime) {
+            if (error !== null)
+                error.textContent = "End time must be later than start time.";
+            return;
+        }
+        if (workshop !== undefined) {
+            const activeCount = activeRegistrations(workshop.id).length;
+            if (seats < activeCount) {
+                if (error !== null)
+                    error.textContent = `Capacity cannot be below ${activeCount} active registrations.`;
+                return;
+            }
+        }
+        if (workshop === undefined) {
+            const nextId = workshops.length === 0 ? 1 : Math.max(...workshops.map((item) => item.id)) + 1;
+            workshops.push({ id: nextId, title, description, technology, date, startTime, endTime, duration, fee, maximumSeats: seats, mode: modeValue, difficulty: levelValue, status: statusValue, icon: "bi-code-square", artClass: "art-python" });
+        }
+        else {
+            workshop.title = title;
+            workshop.description = description;
+            workshop.technology = technology;
+            workshop.date = date;
+            workshop.startTime = startTime;
+            workshop.endTime = endTime;
+            workshop.duration = duration;
+            workshop.fee = fee;
+            workshop.maximumSeats = seats;
+            workshop.mode = modeValue;
+            workshop.difficulty = levelValue;
+            workshop.status = statusValue;
+        }
+        saveValue(STORAGE_WORKSHOPS, workshops);
+        renderPublicWorkshops();
+        populatePublicDropdown();
+        renderAdminWorkshops();
+        modal.querySelector("[data-bs-dismiss='modal']")?.click();
+        showToast("Workshop saved.", "success");
+    });
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+function renderAdminRegistrations() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>Registrations</h1></div><div class="admin-tools"><div class="filter-bar"><input id="registrationSearch" class="form-control filter-search" placeholder="Search name, email or ticket"><select id="registrationWorkshop" class="form-select"><option value="">All workshops</option></select><select id="registrationStatus" class="form-select"><option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="pending">Pending</option><option value="cancelled">Cancelled</option><option value="attended">Attended</option></select></div><button type="button" class="primary-small" id="exportCsv">Export CSV</button></div><div class="dash-card"><div class="table-wrap"><table class="admin-table"><thead><tr><th>Registration ID</th><th>Participant</th><th>Email</th><th>Phone</th><th>Workshop</th><th>Level</th><th>Date</th><th>Ticket</th><th>Status</th><th>Actions</th></tr></thead><tbody id="registrationRows"></tbody></table></div></div>`;
+    const workshopSelect = view.querySelector("#registrationWorkshop");
+    workshops.forEach((workshop) => {
+        if (workshopSelect === null)
+            return;
+        const option = document.createElement("option");
+        option.value = String(workshop.id);
+        option.textContent = workshop.title;
+        workshopSelect.appendChild(option);
+    });
+    const renderRows = () => {
+        const search = (view.querySelector("#registrationSearch")?.value ?? "").trim().toLowerCase();
+        const workshopId = view.querySelector("#registrationWorkshop")?.value ?? "";
+        const statusFilter = view.querySelector("#registrationStatus")?.value ?? "";
+        let filtered = registrations.filter((registration) => {
+            const workshop = getWorkshopById(registration.workshopId);
+            const text = `${registration.fullName} ${registration.email} ${registration.ticketId}`.toLowerCase();
+            return text.includes(search) &&
+                (workshopId === "" || registration.workshopId === Number(workshopId)) &&
+                (statusFilter === "" || registration.status === statusFilter || (statusFilter === "attended" && registration.attendedAt !== undefined)) &&
+                workshop !== undefined;
+        });
+        const rows = view.querySelector("#registrationRows");
+        if (rows === null)
+            return;
+        rows.innerHTML = filtered.map((registration) => {
+            const workshop = getWorkshopById(registration.workshopId);
+            const displayStatus = registration.attendedAt !== undefined ? "attended" : registration.status;
+            return `<tr><td>REG-${String(registration.id).padStart(5, "0")}</td><td>${registration.fullName}</td><td>${registration.email}</td><td>${registration.phone}</td><td>${workshop?.title ?? "Unknown"}</td><td>${registration.experienceLevel}</td><td>${new Date(registration.registrationDate).toLocaleDateString("en-IN")}</td><td>${registration.ticketId}</td><td>${statusBadge(displayStatus)}</td><td><div class="table-actions"><button type="button" title="View" data-view-registration="${registration.id}"><i class="bi bi-eye"></i></button><button type="button" title="Confirm" data-confirm-registration="${registration.id}"><i class="bi bi-check-lg"></i></button><button type="button" title="Cancel" data-admin-cancel="${registration.id}"><i class="bi bi-x-lg"></i></button></div></td></tr>`;
+        }).join("") || `<tr><td colspan="10"><div class="empty-state">No registrations match the filters.</div></td></tr>`;
+        rows.querySelectorAll("[data-view-registration]").forEach((button) => button.addEventListener("click", () => showRegistrationDetails(Number(button.dataset.viewRegistration))));
+        rows.querySelectorAll("[data-confirm-registration]").forEach((button) => button.addEventListener("click", () => {
+            const registration = registrations.find((item) => item.id === Number(button.dataset.confirmRegistration));
+            if (registration === undefined)
+                return;
+            registration.status = "confirmed";
+            const ticket = tickets.find((item) => item.registrationId === registration.id);
+            if (ticket !== undefined)
+                ticket.status = "valid";
+            saveValue(STORAGE_REGISTRATIONS, registrations);
+            saveValue(STORAGE_TICKETS, tickets);
+            renderAdminRegistrations();
+            showToast("Registration confirmed.", "success");
+        }));
+        rows.querySelectorAll("[data-admin-cancel]").forEach((button) => button.addEventListener("click", () => {
+            if (!confirmAction("Cancel this registration?"))
+                return;
+            cancelRegistration(Number(button.dataset.adminCancel));
+            renderAdminRegistrations();
+        }));
+    };
+    view.querySelector("#registrationSearch")?.addEventListener("input", renderRows);
+    view.querySelector("#registrationWorkshop")?.addEventListener("change", renderRows);
+    view.querySelector("#registrationStatus")?.addEventListener("change", renderRows);
+    view.querySelector("#exportCsv")?.addEventListener("click", () => exportRegistrationsCsv());
+    renderRows();
+}
+function showRegistrationDetails(registrationId) {
+    const registration = registrations.find((item) => item.id === registrationId);
+    if (registration === undefined)
+        return;
+    const workshop = getWorkshopById(registration.workshopId);
+    showToast(`${registration.fullName} • ${workshop?.title ?? "Workshop"} • ${registration.ticketId}`, "info");
+}
+function exportRegistrationsCsv() {
+    const header = ["Registration ID", "Participant", "Email", "Phone", "Workshop", "Experience", "Registration Date", "Ticket ID", "Status"];
+    const lines = [header.map(escapeCsv).join(",")];
+    registrations.forEach((registration) => {
+        const workshop = getWorkshopById(registration.workshopId);
+        lines.push([
+            `REG-${String(registration.id).padStart(5, "0")}`, registration.fullName, registration.email, registration.phone,
+            workshop?.title ?? "", registration.experienceLevel, new Date(registration.registrationDate).toLocaleDateString("en-IN"),
+            registration.ticketId, registration.status
+        ].map(escapeCsv).join(","));
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "skillora-registrations.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+}
+function renderAdminUsers() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    const regularUsers = users.filter((user) => user.role === "user");
+    view.innerHTML = `<div class="dash-topbar"><h1>Users</h1></div><div class="dash-card"><div class="table-wrap"><table class="admin-table"><thead><tr><th>User</th><th>Email</th><th>Phone</th><th>Experience</th><th>Registrations</th></tr></thead><tbody>${regularUsers.map((user) => `<tr><td><strong>${user.fullName}</strong></td><td>${user.email}</td><td>${user.phone}</td><td>${user.experienceLevel}</td><td>${registrations.filter((registration) => registration.userId === user.id).length}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+function renderTicketVerification() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>Ticket Verification</h1></div><section class="dash-card verification-box"><div class="dash-card-body"><div class="verification-input"><input id="ticketVerificationInput" class="form-control" placeholder="Enter ticket ID"><button type="button" class="primary-small" id="verifyTicketButton">Verify Ticket</button></div><div id="verifyResult" class="verify-result"></div></div></section>`;
+    view.querySelector("#verifyTicketButton")?.addEventListener("click", verifyTicketByInput);
+    view.querySelector("#ticketVerificationInput")?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter")
+            verifyTicketByInput();
+    });
+}
+function verifyTicketByInput() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    const input = view.querySelector("#ticketVerificationInput");
+    const result = view.querySelector("#verifyResult");
+    if (input === null || result === null)
+        return;
+    const ticketId = input.value.trim().toUpperCase();
+    const ticket = tickets.find((item) => item.id.toUpperCase() === ticketId);
+    if (ticket === undefined) {
+        result.className = "verify-result invalid";
+        result.innerHTML = "<strong>Invalid Ticket</strong><br>Entry not allowed.";
+        return;
+    }
+    const registration = registrations.find((item) => item.id === ticket.registrationId);
+    if (registration === undefined) {
+        result.className = "verify-result invalid";
+        result.innerHTML = "<strong>Invalid Ticket</strong>";
+        return;
+    }
+    const workshop = getWorkshopById(registration.workshopId);
+    if (ticket.status === "cancelled" || registration.status === "cancelled") {
+        result.className = "verify-result cancelled";
+        result.innerHTML = `<strong>Registration Cancelled</strong><br>${registration.fullName} • ${workshop?.title ?? ""}`;
+        return;
+    }
+    if (ticket.status === "used" || registration.attendedAt !== undefined) {
+        result.className = "verify-result used";
+        result.innerHTML = `<strong>Ticket Already Used</strong><br>${registration.attendedAt ?? "Attendance already recorded"}`;
+        return;
+    }
+    result.className = "verify-result valid";
+    result.innerHTML = `<strong>Valid Ticket — Entry Allowed</strong><br>${registration.fullName} • ${workshop?.title ?? ""}<br><button type="button" class="primary-small mt-3" id="markAttendanceButton">Mark Attendance</button>`;
+    result.querySelector("#markAttendanceButton")?.addEventListener("click", () => {
+        const attendedAt = new Date().toISOString();
+        registration.attendedAt = attendedAt;
+        ticket.status = "used";
+        attendance.push({ ticketId: ticket.id, registrationId: registration.id, attendedAt });
+        saveValue(STORAGE_REGISTRATIONS, registrations);
+        saveValue(STORAGE_TICKETS, tickets);
+        saveValue(STORAGE_ATTENDANCE, attendance);
+        showToast("Attendance recorded.", "success");
+        verifyTicketByInput();
+    });
+}
+function renderAdminReports() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    const registrationValue = registrations.filter((registration) => registration.status !== "cancelled").reduce((total, registration) => total + (getWorkshopById(registration.workshopId)?.fee ?? 0), 0);
+    const attendanceCount = attendance.length;
+    view.innerHTML = `<div class="dash-topbar"><h1>Reports</h1></div><div class="stat-grid">${statCard("clipboard-data", String(registrations.length), "Total Registrations")}${statCard("person-check", String(attendanceCount), "Attendees")}${statCard("currency-rupee", `₹${registrationValue.toLocaleString("en-IN")}`, "Calculated Registration Value")}${statCard("ticket-perforated", String(tickets.length), "Tickets Generated")}</div><section class="dash-card mt-3"><div class="dash-card-head"><h2>Seat occupancy</h2></div><div class="dash-card-body">${workshops.map((workshop) => {
+        const occupied = activeRegistrations(workshop.id).length;
+        const percent = workshop.maximumSeats === 0 ? 0 : Math.round((occupied / workshop.maximumSeats) * 100);
+        return `<div class="mb-3"><div class="d-flex justify-content-between"><strong>${workshop.title}</strong><small>${occupied} / ${workshop.maximumSeats}</small></div><div class="progress mt-2" style="height:8px"><div class="progress-bar" style="width:${percent}%"></div></div></div>`;
+    }).join("")}</div></section>`;
+}
+function renderAdminSettings() {
+    const view = document.querySelector("#adminView");
+    if (view === null)
+        return;
+    view.innerHTML = `<div class="dash-topbar"><h1>Settings</h1></div><section class="dash-card profile-card"><div class="dash-card-body"><h2 class="fs-5">Storage & demonstration settings</h2><p class="text-secondary fs-12">Registration and workshop data is stored in browser localStorage. The active login is stored in sessionStorage. This frontend demonstration cannot provide production-grade privacy or authentication.</p><button type="button" class="btn btn-outline-danger" id="clearDemoData">Reset Demo Data</button></div></section>`;
+    view.querySelector("#clearDemoData")?.addEventListener("click", () => {
+        if (!confirmAction("Reset all registrations, tickets, attendance and workshop changes?"))
+            return;
+        localStorage.removeItem(STORAGE_USERS);
+        localStorage.removeItem(STORAGE_WORKSHOPS);
+        localStorage.removeItem(STORAGE_REGISTRATIONS);
+        localStorage.removeItem(STORAGE_TICKETS);
+        localStorage.removeItem(STORAGE_ATTENDANCE);
+        window.location.reload();
+    });
+}
+function setupPublicNavigation() {
+    document.querySelector("#openAuthButton")?.addEventListener("click", () => {
+        const user = getSessionUser();
+        if (user !== null)
+            openPortal(user.role, "overview");
+        else
+            openAuth("login", "user");
+    });
+    const navbar = document.querySelector("#mainNavbar");
+    window.addEventListener("scroll", () => {
+        if (navbar !== null)
+            navbar.classList.toggle("scrolled", window.scrollY > 12);
+    }, { passive: true });
+    document.querySelectorAll(".nav-link").forEach((link) => {
+        link.addEventListener("click", () => {
+            document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
+            link.classList.add("active");
+        });
+    });
+    document.querySelectorAll("[data-footer-workshop]").forEach((link) => {
+        link.addEventListener("click", () => {
+            const id = Number(link.dataset.footerWorkshop);
+            const user = getSessionUser();
+            if (user?.role === "user") {
+                openPortal("user", "explore");
+                window.setTimeout(() => openRegistrationModal(id), 100);
+            }
+            else {
+                openAuth("login", "user");
+            }
+        });
+    });
+    const year = document.querySelector("#copyrightYear");
+    if (year !== null)
+        year.textContent = String(new Date().getFullYear());
+    const heroDate = document.querySelector("#heroWeekendDate");
+    if (heroDate !== null) {
+        const date = getNextSaturday(0);
+        heroDate.textContent = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short" }).format(date);
+    }
+}
+function setupRevealAnimations() {
+    const elements = document.querySelectorAll(".reveal");
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (entry.isIntersecting)
+                entry.target.classList.add("visible");
+        });
+    }, { threshold: 0.12 });
+    elements.forEach((element) => observer.observe(element));
+}
+function initialize() {
+    saveValue(STORAGE_USERS, users);
+    renderPublicWorkshops();
+    populatePublicDropdown();
+    setupPublicRegistration();
+    setupPublicNavigation();
+    setupRevealAnimations();
+    updateAuthNavigation();
+    const sessionUser = getSessionUser();
+    if (sessionUser !== null) {
+        const button = document.querySelector("#openAuthButton");
+        if (button !== null)
+            button.innerHTML = `${sessionUser.role === "admin" ? "Admin Portal" : "My Portal"} <i class="bi bi-grid"></i>`;
+    }
+}
+document.addEventListener("DOMContentLoaded", initialize);

@@ -776,32 +776,67 @@ function showTicketModal(ticketId) {
     });
     instance.show();
 }
+// Administrative views operate on all workshops and registrations in the local demo.
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[character] ?? character));
+}
+function workshopPhase(workshop) {
+    if (workshop.status === "archived")
+        return "archived";
+    const now = Date.now();
+    if (now >= new Date(`${workshop.date}T${workshop.endTime}`).getTime())
+        return "completed";
+    if (now >= new Date(`${workshop.date}T${workshop.startTime}`).getTime())
+        return "live";
+    return "upcoming";
+}
+function phaseBadge(workshop) {
+    const phase = workshopPhase(workshop);
+    const label = { live: "Live now", upcoming: "Upcoming", completed: "Completed", archived: "Archived" }[phase];
+    return `<span class="admin-phase ${phase}"><span></span>${label}</span>`;
+}
+function workshopStats(workshop) {
+    const roster = registrations.filter(item => item.workshopId === workshop.id);
+    const active = roster.filter(item => item.status !== "cancelled");
+    return {
+        active: active.length,
+        confirmed: active.filter(item => item.status === "confirmed").length,
+        pending: active.filter(item => item.status === "pending").length,
+        cancelled: roster.length - active.length,
+        attended: active.filter(item => item.attendedAt !== undefined).length,
+        seats: availableSeats(workshop),
+        occupancy: workshop.maximumSeats > 0 ? Math.min(100, Math.round(active.length / workshop.maximumSeats * 100)) : 0
+    };
+}
 function adminSidebar(active) {
     const items = [
-        ["overview", "grid-1x2-fill", "Dashboard"],
-        ["workshops", "journal-bookmark", "Manage Workshops"],
-        ["registrations", "clipboard-check", "Registrations"],
-        ["users", "people", "Users"],
-        ["verify", "qr-code-scan", "Ticket Verification"],
-        ["reports", "graph-up", "Reports"],
-        ["settings", "gear", "Settings"]
+        ["overview", "grid-1x2-fill", "Dashboard", "Home"],
+        ["workshops", "journal-bookmark", "Manage Workshops", "Events"],
+        ["registrations", "clipboard-check", "Registrations", "Members"],
+        ["users", "people", "Users", "Users"],
+        ["verify", "qr-code-scan", "Ticket Verification", "Verify"],
+        ["reports", "graph-up", "Reports", "Stats"],
+        ["settings", "gear", "Settings", "Settings"]
     ];
-    return `<aside class="dashboard-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><nav class="dash-nav admin-dash-nav">${items.map((item) => `<button type="button" data-admin-view="${item[0]}" aria-label="${item[2]}" class="${active === item[0] ? "active" : ""}"><i class="bi bi-${item[1]}"></i><span>${item[2]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">SA</div><div><strong>Skillora Admin</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
+    return `<aside class="dashboard-sidebar admin-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><p class="admin-sidebar-caption">Administration</p><nav class="dash-nav admin-dash-nav">${items.map(item => `<button type="button" data-admin-view="${item[0]}" aria-label="${item[2]}" ${active === item[0] ? 'class="active" aria-current="page"' : ""}><i class="bi bi-${item[1]}"></i><span class="admin-nav-long">${item[2]}</span><span class="admin-nav-short">${item[3]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">SA</div><div><strong>Skillora Admin</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
 }
-function renderAdminPortal(view) {
+function renderAdminPortal(view, workshopId) {
     const user = getSessionUser();
     const root = document.querySelector("#portalRoot");
     if (user === null || user.role !== "admin" || root === null) {
         openAuth("login", "admin");
         return;
     }
-    root.innerHTML = `<div class="dashboard-shell">${adminSidebar(view)}<main class="dashboard-main" id="adminView"></main></div>`;
-    root.querySelectorAll("[data-admin-view]").forEach((button) => button.addEventListener("click", () => renderAdminPortal(button.dataset.adminView ?? "overview")));
+    root.innerHTML = `<div class="dashboard-shell admin-shell">${adminSidebar(view)}<main class="dashboard-main admin-main"><header class="admin-identity"><span><i class="bi bi-shield-check"></i> Administrator workspace</span><button type="button" id="adminTopLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></header><div id="adminView"></div></main></div>`;
+    root.querySelectorAll("[data-admin-view]").forEach(button => button.addEventListener("click", () => renderAdminPortal(button.dataset.adminView ?? "overview")));
     root.querySelector("[data-admin-logout]")?.addEventListener("click", logout);
+    root.querySelector("#adminTopLogout")?.addEventListener("click", logout);
     if (view === "workshops")
         renderAdminWorkshops();
     else if (view === "registrations")
-        renderAdminRegistrations();
+        renderAdminRegistrations(workshopId);
     else if (view === "users")
         renderAdminUsers();
     else if (view === "verify")
@@ -812,50 +847,89 @@ function renderAdminPortal(view) {
         renderAdminSettings();
     else
         renderAdminOverview();
+    root.scrollTop = 0;
+    root.querySelector(".admin-main")?.scrollTo(0, 0);
+}
+function bindWorkshopParticipants(container) {
+    container.querySelectorAll("[data-workshop-participants]").forEach(button => {
+        button.addEventListener("click", () => renderAdminPortal("registrations", Number(button.dataset.workshopParticipants)));
+    });
 }
 function renderAdminOverview() {
     const view = document.querySelector("#adminView");
     if (view === null)
         return;
-    const confirmed = registrations.filter((registration) => registration.status === "confirmed").length;
-    const cancelled = registrations.filter((registration) => registration.status === "cancelled").length;
-    const pending = registrations.filter((registration) => registration.status === "pending").length;
-    const regularUsers = users.filter((user) => user.role === "user").length;
-    const seatTotal = workshops.reduce((total, workshop) => workshop.status === "available" ? total + availableSeats(workshop) : total, 0);
-    const registrationValue = registrations.filter((registration) => registration.status !== "cancelled").reduce((total, registration) => {
-        const workshop = getWorkshopById(registration.workshopId);
-        return total + (workshop?.fee ?? 0);
-    }, 0);
-    view.innerHTML = `<div class="dash-topbar"><h1>Admin Dashboard</h1><div class="dash-actions"><div class="dash-search-wrap"><i class="bi bi-search"></i><input class="dash-search" id="adminSearch" placeholder="Search"></div><div class="dash-avatar">SA</div></div></div>
-    <div class="stat-grid">${statCard("people", String(regularUsers), "Total Users")}${statCard("journal-bookmark", String(workshops.length), "Total Workshops")}${statCard("clipboard-check", String(registrations.length), "Total Registrations")}${statCard("patch-check", String(confirmed), "Confirmed Registrations")}${statCard("x-circle", String(cancelled), "Cancelled Registrations")}${statCard("person-check", String(seatTotal), "Available Seats")}${statCard("currency-rupee", `₹${registrationValue.toLocaleString("en-IN")}`, "Calculated Registration Value")}${statCard("hourglass", String(pending), "Pending Registrations")}</div>
-    <div class="chart-grid mt-3"><section class="dash-card"><div class="dash-card-head"><h2>Workshop registrations</h2></section><section class="dash-card"><div class="dash-card-head"><h2>Registration status</h2></div></section></div>`;
-    // Build chart cards separately so no fake values are inserted.
-    const cards = view.querySelectorAll(".chart-grid .dash-card");
-    if (cards[0] !== undefined)
-        cards[0].innerHTML += `<div class="dash-card-body chart-box"><canvas id="barChart"></canvas></div>`;
-    if (cards[1] !== undefined)
-        cards[1].innerHTML += `<div class="dash-card-body chart-box"><canvas id="doughnutChart"></canvas></div>`;
-    const barCanvas = view.querySelector("#barChart");
-    const doughnutCanvas = view.querySelector("#doughnutChart");
-    if (barCanvas !== null) {
-        const labels = workshops.map((workshop) => workshop.title);
-        const counts = workshops.map((workshop) => activeRegistrations(workshop.id).length);
-        new Chart(barCanvas, { type: "bar", data: { labels, datasets: [{ label: "Registrations", data: counts, backgroundColor: "#635bff", borderRadius: 8 }] }, options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
-    }
-    if (doughnutCanvas !== null) {
-        new Chart(doughnutCanvas, { type: "doughnut", data: { labels: ["Confirmed", "Pending", "Cancelled"], datasets: [{ label: "Status", data: [confirmed, pending, cancelled], backgroundColor: ["#12b76a", "#f79009", "#ef4444"] }] }, options: { maintainAspectRatio: false, cutout: "68%" } });
-    }
+    const active = registrations.filter(item => item.status !== "cancelled");
+    const activeWorkshops = workshops.filter(workshop => ["live", "upcoming"].includes(workshopPhase(workshop)));
+    const live = activeWorkshops.filter(workshop => workshopPhase(workshop) === "live").length;
+    const confirmed = active.filter(item => item.status === "confirmed").length;
+    const pending = active.length - confirmed;
+    const cancelled = registrations.length - active.length;
+    const attended = active.filter(item => item.attendedAt !== undefined).length;
+    const totalSeats = activeWorkshops.reduce((sum, workshop) => sum + availableSeats(workshop), 0);
+    const registrationValue = active.filter(item => item.status === "confirmed").reduce((sum, item) => sum + (getWorkshopById(item.workshopId)?.fee ?? 0), 0);
+    view.innerHTML = `<div class="admin-heading"><div><h1>Admin Dashboard</h1><p>Manage workshops, participants and attendance.</p></div><button type="button" class="primary-small" id="overviewManage"><i class="bi bi-journal-bookmark"></i> Manage workshops</button></div>
+    <div class="stat-grid admin-overview-stats">
+      ${statCard("broadcast", String(activeWorkshops.length), "Live & upcoming workshops")}
+      ${statCard("clipboard-check", String(active.length), "Active registrations")}
+      ${statCard("people", String(new Set(active.map(item => item.userId)).size), "Registered members")}
+      ${statCard("person-check", String(totalSeats), "Seats remaining")}
+    </div>
+    <section class="dash-card admin-section">
+      <div class="dash-card-head admin-section-head"><div><h2>Live & upcoming workshops</h2><p>${live} currently live · ${activeWorkshops.length - live} upcoming</p></div><button type="button" class="admin-text-button" id="overviewAllWorkshops">All workshops <i class="bi bi-arrow-right"></i></button></div>
+      <div class="admin-workshop-tools"><input id="adminWorkshopSearch" class="form-control" type="search" placeholder="Search workshops" aria-label="Search workshops"><select id="adminWorkshopPhase" class="form-select" aria-label="Filter workshop status"><option value="">Live & upcoming</option><option value="live">Live now</option><option value="upcoming">Upcoming</option><option value="all">All published</option></select></div>
+      <div class="admin-workshop-grid" id="adminWorkshopCards"></div>
+    </section>
+    <div class="admin-insights-grid admin-section">
+      <section class="dash-card"><div class="dash-card-head"><h2>Registration breakdown</h2></div><div class="dash-card-body admin-status-list">
+      ${[["Confirmed", confirmed, "status-confirmed"], ["Pending", pending, "status-pending"], ["Cancelled", cancelled, "status-cancelled"], ["Attended", attended, "status-attended"]].map(([label, count, tone]) => `<div><span class="status-badge ${tone}">${label}</span><strong>${count}</strong></div>`).join("")}
+      <button type="button" class="admin-text-button" id="overviewRegistrations">View all registrations <i class="bi bi-arrow-right"></i></button></div></section>
+      <section class="dash-card"><div class="dash-card-head"><h2>Workshop insights</h2></div><div class="dash-card-body admin-status-list"><div><span>Total registrations</span><strong>${registrations.length}</strong></div><div><span>Total user accounts</span><strong>${users.filter(item => item.role === "user").length}</strong></div><div><span>Confirmed registration value</span><strong>₹${registrationValue.toLocaleString("en-IN")}</strong></div><button type="button" class="admin-text-button" id="overviewReports">View reports <i class="bi bi-arrow-right"></i></button></div></section>
+    </div>`;
+    const renderCards = () => {
+        const query = view.querySelector("#adminWorkshopSearch")?.value.trim().toLowerCase() ?? "";
+        const phase = view.querySelector("#adminWorkshopPhase")?.value ?? "";
+        const container = view.querySelector("#adminWorkshopCards");
+        if (container === null)
+            return;
+        const visible = workshops.filter(workshop => {
+            const status = workshopPhase(workshop);
+            return status !== "archived" &&
+                (phase === "all" || (phase === "" ? status === "live" || status === "upcoming" : status === phase)) &&
+                (`${workshop.title} ${workshop.technology}`.toLowerCase().includes(query));
+        }).sort((a, b) => (`${a.date}T${a.startTime}`).localeCompare(`${b.date}T${b.startTime}`));
+        container.innerHTML = visible.map(workshop => {
+            const counts = workshopStats(workshop);
+            return `<article class="admin-workshop-card">
+        <div class="admin-workshop-title"><div class="admin-workshop-icon"><i class="bi bi-calendar-event"></i></div>${phaseBadge(workshop)}</div>
+        <h3>${escapeHtml(workshop.title)}</h3><p>${displayDate(workshop.date)} · ${escapeHtml(workshop.startTime)}–${escapeHtml(workshop.endTime)}</p><p>${escapeHtml(workshop.mode)} · ₹${workshop.fee.toLocaleString("en-IN")}</p>
+        <div class="admin-seat-label"><strong>${counts.active} / ${workshop.maximumSeats} registered</strong><span>${counts.seats} seats left</span></div>
+        <div class="admin-seat-track" role="progressbar" aria-label="Seat occupancy" aria-valuenow="${counts.occupancy}" aria-valuemin="0" aria-valuemax="100"><span style="width:${counts.occupancy}%"></span></div>
+        <div class="admin-workshop-counts"><div><strong>${counts.confirmed}</strong><span>Confirmed</span></div><div><strong>${counts.pending}</strong><span>Pending</span></div><div><strong>${counts.attended}</strong><span>Attended</span></div></div>
+        <button class="admin-roster-button" type="button" data-workshop-participants="${workshop.id}"><i class="bi bi-people"></i> View participants <i class="bi bi-arrow-right"></i></button>
+      </article>`;
+        }).join("") || '<div class="admin-empty">No workshops match this selection.</div>';
+        bindWorkshopParticipants(container);
+    };
+    view.querySelector("#adminWorkshopSearch")?.addEventListener("input", renderCards);
+    view.querySelector("#adminWorkshopPhase")?.addEventListener("change", renderCards);
+    view.querySelector("#overviewManage")?.addEventListener("click", () => renderAdminPortal("workshops"));
+    view.querySelector("#overviewAllWorkshops")?.addEventListener("click", () => renderAdminPortal("workshops"));
+    view.querySelector("#overviewRegistrations")?.addEventListener("click", () => renderAdminPortal("registrations"));
+    view.querySelector("#overviewReports")?.addEventListener("click", () => renderAdminPortal("reports"));
+    renderCards();
 }
 function renderAdminWorkshops() {
     const view = document.querySelector("#adminView");
     if (view === null)
         return;
-    view.innerHTML = `<div class="dash-topbar"><h1>Manage Workshops</h1><button type="button" class="primary-small" id="addWorkshopButton"><i class="bi bi-plus-lg"></i> Add Workshop</button></div><div class="dash-card"><div class="table-wrap"><table class="admin-table"><thead><tr><th>Workshop</th><th>Date / Time</th><th>Fee</th><th>Seats</th><th>Status</th><th>Actions</th></tr></thead><tbody id="adminWorkshopRows"></tbody></table></div></div>`;
+    view.innerHTML = `<div class="dash-topbar"><h1>Manage Workshops</h1><button type="button" class="primary-small" id="addWorkshopButton"><i class="bi bi-plus-lg"></i> Add Workshop</button></div><div class="dash-card"><div class="table-wrap"><table class="admin-table admin-workshop-table"><thead><tr><th>Workshop</th><th>Date / Time</th><th>Fee</th><th>Registered / Capacity</th><th>Workshop status</th><th>Participants</th><th>Actions</th></tr></thead><tbody id="adminWorkshopRows"></tbody></table></div></div>`;
     const rows = view.querySelector("#adminWorkshopRows");
     if (rows === null)
         return;
     const renderRows = () => {
-        rows.innerHTML = workshops.map((workshop) => `<tr><td><strong>${workshop.title}</strong><br><small>${workshop.difficulty} • ${workshop.mode}</small></td><td>${displayDate(workshop.date)}<br><small>${workshop.startTime} - ${workshop.endTime}</small></td><td>₹${workshop.fee.toLocaleString("en-IN")}</td><td>${availableSeats(workshop)} / ${workshop.maximumSeats}</td><td><span class="status-badge ${workshop.status === "available" ? "status-confirmed" : "status-cancelled"}">${workshop.status}</span></td><td><div class="table-actions"><button type="button" title="Edit" data-edit-workshop="${workshop.id}"><i class="bi bi-pencil"></i></button><button type="button" title="Archive" data-archive-workshop="${workshop.id}"><i class="bi bi-box-arrow-in-down"></i></button><button type="button" title="Delete" data-delete-workshop="${workshop.id}"><i class="bi bi-trash"></i></button></div></td></tr>`).join("");
+        rows.innerHTML = workshops.map((workshop) => `<tr><td><strong>${escapeHtml(workshop.title)}</strong><br><small>${escapeHtml(workshop.difficulty)} • ${escapeHtml(workshop.mode)}</small></td><td>${displayDate(workshop.date)}<br><small>${workshop.startTime} - ${workshop.endTime}</small></td><td>₹${workshop.fee.toLocaleString("en-IN")}</td><td><strong>${activeRegistrations(workshop.id).length} / ${workshop.maximumSeats}</strong><br><small>${availableSeats(workshop)} seats left</small></td><td>${phaseBadge(workshop)}</td><td><button class="admin-roster-button compact" type="button" data-workshop-participants="${workshop.id}">View participants</button></td><td><div class="table-actions"><button type="button" title="Edit" data-edit-workshop="${workshop.id}"><i class="bi bi-pencil"></i></button><button type="button" title="Archive" data-archive-workshop="${workshop.id}"><i class="bi bi-box-arrow-in-down"></i></button><button type="button" title="Delete" data-delete-workshop="${workshop.id}"><i class="bi bi-trash"></i></button></div></td></tr>`).join("");
+        bindWorkshopParticipants(rows);
         rows.querySelectorAll("[data-edit-workshop]").forEach((button) => button.addEventListener("click", () => openWorkshopEditor(Number(button.dataset.editWorkshop))));
         rows.querySelectorAll("[data-archive-workshop]").forEach((button) => button.addEventListener("click", () => {
             const workshop = getWorkshopById(Number(button.dataset.archiveWorkshop));
@@ -963,11 +1037,11 @@ function openWorkshopEditor(id) {
     });
     instance.show();
 }
-function renderAdminRegistrations() {
+function renderAdminRegistrations(selectedWorkshop) {
     const view = document.querySelector("#adminView");
     if (view === null)
         return;
-    view.innerHTML = `<div class="dash-topbar"><h1>Registrations</h1></div><div class="admin-tools"><div class="filter-bar"><input id="registrationSearch" class="form-control filter-search" placeholder="Search name, email or ticket"><select id="registrationWorkshop" class="form-select"><option value="">All workshops</option></select><select id="registrationStatus" class="form-select"><option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="pending">Pending</option><option value="cancelled">Cancelled</option><option value="attended">Attended</option></select></div><button type="button" class="primary-small" id="exportCsv">Export CSV</button></div><div class="dash-card"><div class="table-wrap"><table class="admin-table"><thead><tr><th>Registration ID</th><th>Participant</th><th>Email</th><th>Phone</th><th>Workshop</th><th>Level</th><th>Date</th><th>Ticket</th><th>Status</th><th>Actions</th></tr></thead><tbody id="registrationRows"></tbody></table></div></div>`;
+    view.innerHTML = `<div class="dash-topbar"><div><h1>Registrations &amp; participants</h1></div></div><div id="registrationSummary"></div><div class="admin-tools"><div class="filter-bar"><input id="registrationSearch" class="form-control filter-search" aria-label="Search participants" placeholder="Search name, email or ticket"><select id="registrationWorkshop" class="form-select" aria-label="Filter by workshop"><option value="">All workshops</option></select><select id="registrationStatus" class="form-select" aria-label="Filter by registration status"><option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="pending">Pending</option><option value="cancelled">Cancelled</option><option value="attended">Attended</option></select></div><button type="button" class="primary-small" id="exportCsv">Export CSV</button></div><div class="dash-card"><div class="table-wrap"><table class="admin-table admin-roster-table"><thead><tr><th>Registration ID</th><th>Participant</th><th>Email</th><th>Phone</th><th>Workshop</th><th>Level</th><th>Date</th><th>Ticket</th><th>Status</th><th>Actions</th></tr></thead><tbody id="registrationRows"></tbody></table></div></div>`;
     const workshopSelect = view.querySelector("#registrationWorkshop");
     workshops.forEach((workshop) => {
         if (workshopSelect === null)
@@ -977,30 +1051,39 @@ function renderAdminRegistrations() {
         option.textContent = workshop.title;
         workshopSelect.appendChild(option);
     });
+    if (workshopSelect !== null && selectedWorkshop !== undefined)
+        workshopSelect.value = String(selectedWorkshop);
+    let filtered = [];
     const renderRows = () => {
         const search = (view.querySelector("#registrationSearch")?.value ?? "").trim().toLowerCase();
         const workshopId = view.querySelector("#registrationWorkshop")?.value ?? "";
         const statusFilter = view.querySelector("#registrationStatus")?.value ?? "";
-        let filtered = registrations.filter((registration) => {
+        filtered = registrations.filter((registration) => {
             const workshop = getWorkshopById(registration.workshopId);
             const text = `${registration.fullName} ${registration.email} ${registration.ticketId}`.toLowerCase();
             return text.includes(search) &&
                 (workshopId === "" || registration.workshopId === Number(workshopId)) &&
-                (statusFilter === "" || registration.status === statusFilter || (statusFilter === "attended" && registration.attendedAt !== undefined)) &&
+                (statusFilter === "" || registration.status === statusFilter || (statusFilter === "attended" && registration.status !== "cancelled" && registration.attendedAt !== undefined)) &&
                 workshop !== undefined;
         });
+        const selected = getWorkshopById(Number(workshopId));
+        const scoped = selected === undefined ? registrations : registrations.filter(item => item.workshopId === selected.id);
+        const active = scoped.filter(item => item.status !== "cancelled");
+        const summary = view.querySelector("#registrationSummary");
+        if (summary !== null)
+            summary.innerHTML = `<section class="dash-card admin-roster-summary"><div class="admin-roster-summary-heading"><div><h2>${selected ? escapeHtml(selected.title) : "All workshops"}</h2><p>${selected ? displayDate(selected.date) + " · " + escapeHtml(selected.mode) : "Participant records across all workshops"}</p></div>${selected ? phaseBadge(selected) : ""}</div><div class="admin-roster-stats"><div><strong>${active.length}</strong><span>Registered</span></div><div><strong>${active.filter(item => item.status === "confirmed").length}</strong><span>Confirmed</span></div><div><strong>${active.filter(item => item.status === "pending").length}</strong><span>Pending</span></div><div><strong>${active.filter(item => item.attendedAt !== undefined).length}</strong><span>Attended</span></div><div><strong>${scoped.length - active.length}</strong><span>Cancelled</span></div>${selected ? `<div><strong>${availableSeats(selected)}</strong><span>Seats left</span></div>` : ""}</div><p class="admin-match-count">${filtered.length} matching participant record${filtered.length === 1 ? "" : "s"}</p></section>`;
         const rows = view.querySelector("#registrationRows");
         if (rows === null)
             return;
         rows.innerHTML = filtered.map((registration) => {
             const workshop = getWorkshopById(registration.workshopId);
-            const displayStatus = registration.attendedAt !== undefined ? "attended" : registration.status;
-            return `<tr><td>REG-${String(registration.id).padStart(5, "0")}</td><td>${registration.fullName}</td><td>${registration.email}</td><td>${registration.phone}</td><td>${workshop?.title ?? "Unknown"}</td><td>${registration.experienceLevel}</td><td>${new Date(registration.registrationDate).toLocaleDateString("en-IN")}</td><td>${registration.ticketId}</td><td>${statusBadge(displayStatus)}</td><td><div class="table-actions"><button type="button" title="View" data-view-registration="${registration.id}"><i class="bi bi-eye"></i></button><button type="button" title="Confirm" data-confirm-registration="${registration.id}"><i class="bi bi-check-lg"></i></button><button type="button" title="Cancel" data-admin-cancel="${registration.id}"><i class="bi bi-x-lg"></i></button></div></td></tr>`;
+            const displayStatus = registration.status === "cancelled" ? "cancelled" : registration.attendedAt !== undefined ? "attended" : registration.status;
+            return `<tr><td>REG-${String(registration.id).padStart(5, "0")}</td><td>${escapeHtml(registration.fullName)}</td><td>${escapeHtml(registration.email)}</td><td>${escapeHtml(registration.phone)}</td><td>${escapeHtml(workshop?.title ?? "Unknown")}</td><td>${escapeHtml(registration.experienceLevel)}</td><td>${new Date(registration.registrationDate).toLocaleDateString("en-IN")}</td><td>${escapeHtml(registration.ticketId)}</td><td>${statusBadge(displayStatus)}</td><td><div class="table-actions"><button type="button" title="View" data-view-registration="${registration.id}"><i class="bi bi-eye"></i></button><button type="button" title="Confirm" data-confirm-registration="${registration.id}" ${registration.status !== "pending" ? "disabled" : ""}><i class="bi bi-check-lg"></i></button><button type="button" title="Cancel" data-admin-cancel="${registration.id}" ${registration.status === "cancelled" || registration.attendedAt !== undefined ? "disabled" : ""}><i class="bi bi-x-lg"></i></button></div></td></tr>`;
         }).join("") || `<tr><td colspan="10"><div class="empty-state">No registrations match the filters.</div></td></tr>`;
         rows.querySelectorAll("[data-view-registration]").forEach((button) => button.addEventListener("click", () => showRegistrationDetails(Number(button.dataset.viewRegistration))));
         rows.querySelectorAll("[data-confirm-registration]").forEach((button) => button.addEventListener("click", () => {
             const registration = registrations.find((item) => item.id === Number(button.dataset.confirmRegistration));
-            if (registration === undefined)
+            if (registration === undefined || registration.status !== "pending")
                 return;
             registration.status = "confirmed";
             const ticket = tickets.find((item) => item.registrationId === registration.id);
@@ -1008,20 +1091,20 @@ function renderAdminRegistrations() {
                 ticket.status = "valid";
             saveValue(STORAGE_REGISTRATIONS, registrations);
             saveValue(STORAGE_TICKETS, tickets);
-            renderAdminRegistrations();
+            renderRows();
             showToast("Registration confirmed.", "success");
         }));
         rows.querySelectorAll("[data-admin-cancel]").forEach((button) => button.addEventListener("click", () => {
             if (!confirmAction("Cancel this registration?"))
                 return;
             cancelRegistration(Number(button.dataset.adminCancel));
-            renderAdminRegistrations();
+            renderRows();
         }));
     };
     view.querySelector("#registrationSearch")?.addEventListener("input", renderRows);
     view.querySelector("#registrationWorkshop")?.addEventListener("change", renderRows);
     view.querySelector("#registrationStatus")?.addEventListener("change", renderRows);
-    view.querySelector("#exportCsv")?.addEventListener("click", () => exportRegistrationsCsv());
+    view.querySelector("#exportCsv")?.addEventListener("click", () => exportRegistrationsCsv(filtered));
     renderRows();
 }
 function showRegistrationDetails(registrationId) {
@@ -1031,15 +1114,15 @@ function showRegistrationDetails(registrationId) {
     const workshop = getWorkshopById(registration.workshopId);
     showToast(`${registration.fullName} • ${workshop?.title ?? "Workshop"} • ${registration.ticketId}`, "info");
 }
-function exportRegistrationsCsv() {
+function exportRegistrationsCsv(records = registrations) {
     const header = ["Registration ID", "Participant", "Email", "Phone", "Workshop", "Experience", "Registration Date", "Ticket ID", "Status"];
     const lines = [header.map(escapeCsv).join(",")];
-    registrations.forEach((registration) => {
+    records.forEach((registration) => {
         const workshop = getWorkshopById(registration.workshopId);
         lines.push([
             `REG-${String(registration.id).padStart(5, "0")}`, registration.fullName, registration.email, registration.phone,
             workshop?.title ?? "", registration.experienceLevel, new Date(registration.registrationDate).toLocaleDateString("en-IN"),
-            registration.ticketId, registration.status
+            registration.ticketId, registration.status !== "cancelled" && registration.attendedAt !== undefined ? "attended" : registration.status
         ].map(escapeCsv).join(","));
     });
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
@@ -1202,6 +1285,28 @@ function initialize() {
     setupPublicNavigation();
     setupRevealAnimations();
     updateAuthNavigation();
+    window.addEventListener("storage", (event) => {
+        if (![STORAGE_USERS, STORAGE_WORKSHOPS, STORAGE_REGISTRATIONS, STORAGE_TICKETS, STORAGE_ATTENDANCE].includes(event.key ?? ""))
+            return;
+        users = safeParse(STORAGE_USERS, users);
+        workshops = safeParse(STORAGE_WORKSHOPS, workshops);
+        registrations = safeParse(STORAGE_REGISTRATIONS, registrations);
+        tickets = safeParse(STORAGE_TICKETS, tickets);
+        attendance = safeParse(STORAGE_ATTENDANCE, attendance);
+        if (getSessionUser()?.role !== "admin" || document.querySelector(".modal.show"))
+            return;
+        const activeView = document.querySelector("[data-admin-view].active")?.dataset.adminView;
+        if (activeView === "overview")
+            renderAdminOverview();
+        else if (activeView === "workshops")
+            renderAdminWorkshops();
+        else if (activeView === "registrations")
+            document.querySelector("#registrationWorkshop")?.dispatchEvent(new Event("change"));
+        else if (activeView === "users")
+            renderAdminUsers();
+        else if (activeView === "reports")
+            renderAdminReports();
+    });
     const sessionUser = getSessionUser();
     if (sessionUser !== null) {
         openPortal(sessionUser.role, "overview");

@@ -204,3 +204,129 @@ body.portal-open > #contact { display: none !important; }
 
 /* Keep the admin Settings tab available in the compact mobile navigation. */
 @media (max-width:575.98px) { .admin-dash-nav { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+
+/* Organizer workspace: all styling is scoped to the admin portal. */
+.admin-shell { background:#f4f6fa; }
+.admin-sidebar { background:#17213a; color:#fff; border-color:#17213a; }
+.admin-sidebar .dash-brand { color:#fff; padding-bottom:16px; }
+.admin-sidebar-caption { margin:0 12px 16px; color:#a7b3cd; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.admin-sidebar .dash-nav button { color:#c4cee4; }
+.admin-sidebar .dash-nav button:hover,.admin-sidebar .dash-nav button.active { background:#354364; color:#fff; }
+.admin-sidebar .dash-profile strong { color:#fff; }
+.admin-sidebar .dash-profile small { color:#a7b3cd; }
+.admin-sidebar .admin-nav-short { display:none; }
+.admin-main { min-width:0; }
+.admin-identity { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0 14px; color:#33466c; font-size:12px; font-weight:700; border-bottom:1px solid #dfe5ef; margin-bottom:20px; }
+.admin-identity span { display:flex; align-items:center; gap:7px; }
+.admin-identity button { background:#fff; color:#475569; border:1px solid #dbe2ed; border-radius:9px; padding:8px 12px; font:inherit; white-space:nowrap; }
+.admin-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:18px; }
+.admin-heading h1 { font-size:28px; letter-spacing:-.8px; margin:0 0 4px; }
+.admin-heading p,.admin-section-head p,.admin-roster-summary-heading p { color:#667085; font-size:12px; margin:0; }
+.admin-overview-stats .stat-card { min-height:116px; border-color:#e2e7f0; }
+.admin-overview-stats .stat-icon { background:#eef2ff; color:#4f46e5; }
+.admin-section { margin-top:20px; }
+.admin-section-head { gap:12px; }
+.admin-section-head h2 { margin-bottom:4px; }
+.admin-text-button { border:0; padding:6px 0; color:#4f46e5; background:transparent; font-size:12px; font-weight:700; white-space:nowrap; }
+.admin-workshop-tools { padding:14px 20px 0; display:flex; gap:10px; flex-wrap:wrap; }
+.admin-workshop-tools .form-control { flex:1; min-width:160px; font-size:13px; }
+.admin-workshop-tools .form-select { width:auto; font-size:13px; }
+.admin-workshop-grid { padding:16px 20px 20px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:14px; }
+.admin-workshop-card { min-width:0; border:1px solid #e0e6f1; border-radius:14px; padding:16px; background:#fff; }
+.admin-workshop-title { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.admin-workshop-icon { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:#eef2ff; color:#5148b4; font-size:18px; }
+.admin-phase { display:inline-flex; align-items:center; gap:5px; border-radius:20px; padding:5px 9px; background:#edf2ff; color:#4056af; font-size:10px; font-weight:750; white-space:nowrap; }
+.admin-phase span { width:7px; height:7px; border-radius:50%; background:currentColor; }
+.admin-phase.live { background:#e4f8ee; color:#087542; }
+.admin-phase.completed,.admin-phase.archived { background:#edf0f4; color:#626f81; }
+.admin-workshop-card h3 { margin:0 0 5px; font-size:16px; overflow-wrap:anywhere; }
+.admin-workshop-card p { font-size:12px; margin:4px 0; color:#64748b; }
+.admin-seat-label { margin:16px 0 7px; display:flex; align-items:center; justify-content:space-between; gap:7px; font-size:11px; color:#64748b; }
+.admin-seat-label strong { color:#25324b; }
+.admin-seat-track { background:#e9edf5; border-radius:20px; height:7px; overflow:hidden; }
+.admin-seat-track span { display:block; height:100%; background:#635bff; border-radius:20px; }
+.admin-workshop-counts { display:grid; grid-template-columns:repeat(3,1fr); padding:14px 0; gap:8px; }
+.admin-workshop-counts div,.admin-roster-stats div { display:flex; flex-direction:column; gap:3px; }
+.admin-workshop-counts strong { font-size:18px; line-height:1.2; }
+.admin-workshop-counts span,.admin-roster-stats span { font-size:10px; color:#64748b; }
+.admin-roster-button { display:flex; width:100%; align-items:center; justify-content:center; gap:7px; border:1px solid #dcdafe; background:#f2f1ff; color:#4f46b5; border-radius:9px; min-height:40px; padding:8px 10px; font-size:12px; font-weight:750; }
+.admin-roster-button:hover { background:#e5e2ff; }
+.admin-roster-button i:last-child { margin-left:auto; }
+.admin-roster-button.compact { min-height:32px; white-space:nowrap; }
+.admin-insights-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.admin-status-list { display:grid; gap:12px; }
+.admin-status-list > div { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:13px; color:#475569; }
+.admin-status-list .admin-text-button { text-align:left; }
+.admin-empty { grid-column:1/-1; padding:32px 12px; color:#667085; text-align:center; font-size:13px; }
+.admin-roster-summary { padding:18px; margin-bottom:16px; }
+.admin-roster-summary-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.admin-roster-summary-heading h2 { margin:0 0 4px; font-size:18px; }
+.admin-roster-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(80px,1fr)); gap:12px; margin-top:16px; }
+.admin-roster-stats strong { color:#26334a; font-size:22px; }
+.admin-match-count { color:#64748b; margin:16px 0 0; font-size:12px; }
+.admin-main .table-actions button { border-radius:8px; }
+.admin-main .table-actions button:disabled { opacity:.35; cursor:not-allowed; }
+.admin-main .dash-topbar { height:auto; min-height:50px; gap:12px; }
+@media(max-width:991.98px) {
+  .admin-sidebar-caption { display:none; }
+  .admin-sidebar .dash-brand { padding-bottom:24px; }
+}
+@media(max-width:575.98px) {
+  .admin-main { padding:16px 14px 96px; }
+  .admin-heading { align-items:flex-start; flex-direction:column; gap:10px; }
+  .admin-heading h1 { font-size:24px; }
+  .admin-heading .primary-small { width:100%; }
+  .admin-sidebar .dash-nav { gap:2px; }
+  .admin-sidebar .dash-nav button { font-size:10px; padding:3px 0; }
+  .admin-sidebar .dash-nav button .admin-nav-long { display:none; }
+  .admin-sidebar .dash-nav button .admin-nav-short { display:block; font-size:8px; line-height:1.15; }
+  .admin-sidebar .dash-nav button i { font-size:16px; }
+  .admin-insights-grid { grid-template-columns:1fr; }
+  .admin-workshop-grid { padding:12px; }
+  .admin-workshop-tools { padding:12px 12px 0; }
+  .admin-workshop-tools .form-control,.admin-workshop-tools .form-select { width:100%; }
+  .admin-section-head { padding:14px 12px; }
+  .admin-section-head h2 { font-size:14px; }
+  .admin-text-button { font-size:11px; }
+  .admin-roster-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .admin-main .admin-tools .filter-bar .form-control,.admin-main .admin-tools .filter-bar .form-select { width:100%; }
+}
+@media(max-width:575.98px) {
+  .admin-main .table-wrap:has(.admin-roster-table),.admin-main .table-wrap:has(.admin-workshop-table) { overflow:visible; }
+  .admin-roster-table,.admin-workshop-table,.admin-roster-table tbody,.admin-workshop-table tbody { display:block; }
+  .admin-roster-table thead,.admin-workshop-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .admin-roster-table tr,.admin-workshop-table tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; padding:16px; border-bottom:1px solid #e7ebf2; }
+  .admin-roster-table tr:last-child,.admin-workshop-table tr:last-child { border:0; }
+  .admin-roster-table td,.admin-workshop-table td { display:flex; flex-direction:column; align-items:flex-start; gap:4px; height:auto; padding:0; border:0; white-space:normal; overflow-wrap:anywhere; font-size:12px; }
+  .admin-roster-table td::before,.admin-workshop-table td::before { font-size:10px; font-weight:700; color:#64748b; }
+  .admin-roster-table td:nth-child(1)::before { content:"Registration ID"; }
+  .admin-roster-table td:nth-child(2)::before { content:"Participant"; }
+  .admin-roster-table td:nth-child(3)::before { content:"Email"; }
+  .admin-roster-table td:nth-child(4)::before { content:"Phone"; }
+  .admin-roster-table td:nth-child(5)::before { content:"Workshop"; }
+  .admin-roster-table td:nth-child(6)::before { content:"Experience"; }
+  .admin-roster-table td:nth-child(7)::before { content:"Registered on"; }
+  .admin-roster-table td:nth-child(8)::before { content:"Ticket"; }
+  .admin-roster-table td:nth-child(9)::before { content:"Status"; }
+  .admin-roster-table td:nth-child(10)::before,.admin-workshop-table td:nth-child(7)::before { content:"Actions"; }
+  .admin-workshop-table td:nth-child(1) { grid-column:1/-1; }
+  .admin-workshop-table td:nth-child(2)::before { content:"Date & time"; }
+  .admin-workshop-table td:nth-child(3)::before { content:"Fee"; }
+  .admin-workshop-table td:nth-child(4)::before { content:"Registered / capacity"; }
+  .admin-workshop-table td:nth-child(5)::before { content:"Status"; }
+  .admin-roster-table td[colspan],.admin-workshop-table td[colspan] { grid-column:1/-1; }
+  .admin-roster-table td[colspan]::before,.admin-workshop-table td[colspan]::before { content:none; }
+  .admin-roster-table .table-actions button,.admin-workshop-table .table-actions button { width:38px; height:38px; }
+}
+@media(min-width:576px) and (max-width:1499.98px) {
+  .admin-workshop-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(min-width:1500px) {
+  .admin-workshop-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media(max-width:575.98px) {
+  .admin-overview-stats .stat-card { min-height:0; padding:12px; display:grid; grid-template-columns:32px minmax(0,1fr); align-items:center; gap:5px 9px; }
+  .admin-overview-stats .stat-icon { width:32px; height:32px; }
+  .admin-overview-stats .stat-card strong { margin:0; font-size:21px; }
+  .admin-overview-stats .stat-card > span { grid-column:1/-1; line-height:1.4; }
+}

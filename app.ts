@@ -67,6 +67,7 @@ interface Attendance {
 interface BootstrapModalApi {
   show(): void;
   hide(): void;
+  dispose(): void;
 }
 interface BootstrapApi {
   Modal: { getOrCreateInstance(element: HTMLElement): BootstrapModalApi };
@@ -423,6 +424,21 @@ function createOpaqueToken(ticketId: string, registrationId: number): string {
   return `SKV-${ticketId}-${registrationId}-${random}`.toUpperCase();
 }
 
+// Keep dynamically created modals outside the fixed portal stacking context.
+function mountModal(modal: HTMLDivElement, onHidden?: () => void): BootstrapModalApi {
+  const previousFocus = document.activeElement;
+  modal.tabIndex = -1;
+  document.body.appendChild(modal);
+  const instance = bootstrap.Modal.getOrCreateInstance(modal);
+  modal.addEventListener("hidden.bs.modal", (): void => {
+    instance.dispose();
+    modal.remove();
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    onHidden?.();
+  }, { once: true });
+  return instance;
+}
+
 function registerForWorkshop(workshopId: number, userOverride?: User): Registration | null {
   const user = userOverride ?? getSessionUser();
   if (user === null || user.role !== "user") {
@@ -469,7 +485,6 @@ function registerForWorkshop(workshopId: number, userOverride?: User): Registrat
   showToast("Registration confirmed. Your ticket is ready.", "success");
   renderPublicWorkshops();
   updatePublicRegistrationCount();
-  showTicketModal(ticketId);
   return registration;
 }
 
@@ -525,7 +540,8 @@ function setupPublicRegistration(): void {
       showToast("Please select a workshop.", "error");
       return;
     }
-    registerForWorkshop(Number(select.value), user);
+    const registration = registerForWorkshop(Number(select.value), user);
+    if (registration !== null) showTicketModal(registration.ticketId);
   });
 
   document.querySelectorAll<HTMLButtonElement>("[data-workshop-id]").forEach((button: HTMLButtonElement): void => {
@@ -550,13 +566,34 @@ function openRegistrationModal(workshopId: number): void {
   const modal = document.createElement("div");
   modal.className = "modal fade";
   modal.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border:0;border-radius:18px"><div class="modal-header"><h3 class="modal-title fs-5">Reserve your spot</h3><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="summary-workshop"><span class="summary-icon ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></span><div><small>WORKSHOP</small><strong>${workshop.title}</strong></div></div><div class="summary-lines"><div class="summary-line"><span>Participant</span><strong>${user.fullName}</strong></div><div class="summary-line"><span>Date</span><strong>${displayDate(workshop.date)}</strong></div><div class="summary-line"><span>Time</span><strong>${workshop.startTime} - ${workshop.endTime}</strong></div><div class="summary-line"><span>Available seats</span><strong>${availableSeats(workshop)}</strong></div></div><div class="summary-total"><span>Total</span><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="button" class="primary-small confirm-registration">Complete Registration</button></div></div></div>`;
-  root.appendChild(modal);
-  modal.querySelector(".confirm-registration")?.addEventListener("click", (): void => {
-    const result = registerForWorkshop(workshopId, user);
-    modal.querySelector<HTMLButtonElement>("[data-bs-dismiss='modal']")?.click();
-    if (result !== null) openPortal("user", "tickets");
+  modal.setAttribute("aria-label", "Reserve your spot");
+  let registration: Registration | null = null;
+  const confirmButton = modal.querySelector<HTMLButtonElement>(".confirm-registration");
+  const instance = mountModal(modal, (): void => {
+    if (registration === null) return;
+    // Bootstrap has removed the old backdrop and released its focus trap.
+    openPortal("user", "tickets");
+    showTicketModal(registration.ticketId);
   });
-  bootstrap.Modal.getOrCreateInstance(modal).show();
+  if (confirmButton !== null) {
+    confirmButton.disabled = true;
+    modal.addEventListener("shown.bs.modal", (): void => {
+      confirmButton.disabled = false;
+    }, { once: true });
+    confirmButton.addEventListener("click", (): void => {
+      confirmButton.disabled = true;
+      try {
+        registration = registerForWorkshop(workshopId);
+        if (registration !== null) instance.hide();
+        else confirmButton.disabled = false;
+      } catch (error) {
+        console.error("Registration failed:", error);
+        showToast("Registration could not be completed. Please try again.", "error");
+        confirmButton.disabled = false;
+      }
+    });
+  }
+  instance.show();
 }
 
 function dashboardSidebar(user: User, active: string): string {
@@ -762,17 +799,19 @@ function showTicketModal(ticketId: string): void {
   if (ticket === undefined || registration === undefined) return;
   const workshop = getWorkshopById(registration.workshopId);
   if (workshop === undefined) return;
-  const root = document.querySelector<HTMLDivElement>("#portalRoot");
-  if (root === null) {
-    openPortal("user", "tickets");
-  }
   const modal = document.createElement("div");
   modal.className = "modal fade";
   modal.innerHTML = `<div class="modal-dialog modal-dialog-centered ticket-modal-dialog"><div class="modal-content ticket-modal"><div class="modal-body p-3"><div id="printTicket" class="ticket ${ticket.status === "cancelled" ? "cancelled" : ""}"><div class="cancelled-watermark">CANCELLED</div><div class="ticket-main"><div class="ticket-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span>Skillora</div><div class="ticket-title-row"><span class="ticket-tech"><i class="bi ${workshop.icon}"></i></span><div><small class="text-secondary">WORKSHOP TICKET</small><h2>${workshop.title}</h2></div></div><div class="ticket-details"><div class="ticket-detail"><small>Participant</small><strong>${registration.fullName}</strong></div><div class="ticket-detail"><small>Date</small><strong>${displayDate(workshop.date)}</strong></div><div class="ticket-detail"><small>Time</small><strong>${workshop.startTime} - ${workshop.endTime}</strong></div><div class="ticket-detail"><small>Mode</small><strong>${workshop.mode}</strong></div><div class="ticket-detail"><small>Fee</small><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div><div class="ticket-detail"><small>Registration</small><strong>${registration.ticketId}</strong></div></div></div><div class="ticket-stub"><div id="ticketQr"></div><small>${ticket.status === "cancelled" ? "Cancelled ticket" : "Unique ticket ID"}</small><strong>${ticket.id}</strong></div></div><div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button type="button" class="btn btn-outline-primary" id="printTicketButton"><i class="bi bi-printer"></i> Print</button><button type="button" class="btn btn-primary-brand" id="downloadTicketButton"><i class="bi bi-download"></i> Download PDF</button></div></div></div></div>`;
-  (root ?? document.body).appendChild(modal);
+  modal.setAttribute("aria-label", "Workshop ticket");
+  const instance = mountModal(modal);
   const qrElement = modal.querySelector<HTMLElement>("#ticketQr");
   if (qrElement !== null) {
-    new QRCode(qrElement, { text: ticket.qrValue, width: 145, height: 145, colorDark: "#241f57", colorLight: "#ffffff", correctLevel: 2 });
+    try {
+      new QRCode(qrElement, { text: ticket.qrValue, width: 145, height: 145, colorDark: "#241f57", colorLight: "#ffffff", correctLevel: 2 });
+    } catch (error) {
+      console.error("QR generation failed:", error);
+      qrElement.textContent = "QR unavailable. Use the ticket ID below.";
+    }
   }
   modal.querySelector("#printTicketButton")?.addEventListener("click", (): void => {
     const ticketElement = modal.querySelector<HTMLElement>("#printTicket");
@@ -783,7 +822,7 @@ function showTicketModal(ticketId: string): void {
     if (ticketElement === null) return;
     void html2pdf().from(ticketElement).set({ margin: 8, filename: `${ticket.id}.pdf`, image: { type: "jpeg", quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" } }).save();
   });
-  bootstrap.Modal.getOrCreateInstance(modal).show();
+  instance.show();
 }
 
 function adminSidebar(active: string): string {
@@ -892,7 +931,8 @@ function openWorkshopEditor(id: number | null): void {
   const modal = document.createElement("div");
   modal.className = "modal fade";
   modal.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border:0;border-radius:18px"><div class="modal-header"><h3 class="modal-title fs-5">${workshop === undefined ? "Add Workshop" : "Edit Workshop"}</h3><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><form id="workshopEditor"><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label">Workshop title</label><input id="editTitle" class="form-control" value="${workshop?.title ?? ""}" required></div><div class="col-md-6"><label class="form-label">Technology</label><input id="editTechnology" class="form-control" value="${workshop?.technology ?? ""}" required></div><div class="col-12"><label class="form-label">Description</label><textarea id="editDescription" class="form-control" rows="3">${workshop?.description ?? ""}</textarea></div><div class="col-md-4"><label class="form-label">Date</label><input id="editDate" type="date" class="form-control" value="${workshop?.date ?? isoDate(getNextSaturday(0))}"></div><div class="col-md-4"><label class="form-label">Start time</label><input id="editStart" type="time" class="form-control" value="${workshop?.startTime ?? "10:00"}"></div><div class="col-md-4"><label class="form-label">End time</label><input id="editEnd" type="time" class="form-control" value="${workshop?.endTime ?? "16:00"}"></div><div class="col-md-3"><label class="form-label">Fee</label><input id="editFee" type="number" min="0" class="form-control" value="${workshop?.fee ?? 999}"></div><div class="col-md-3"><label class="form-label">Maximum seats</label><input id="editSeats" type="number" min="1" class="form-control" value="${workshop?.maximumSeats ?? 30}"></div><div class="col-md-3"><label class="form-label">Mode</label><select id="editMode" class="form-select"><option>Live Online</option><option>On Campus</option><option>Hybrid</option></select></div><div class="col-md-3"><label class="form-label">Experience</label><select id="editLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="col-md-6"><label class="form-label">Duration</label><input id="editDuration" class="form-control" value="${workshop?.duration ?? "6 Hours"}"></div><div class="col-md-6"><label class="form-label">Status</label><select id="editStatus" class="form-select"><option value="available">Available</option><option value="archived">Archived</option></select></div></div><div id="workshopEditorError" class="field-error"></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="primary-small">Save Workshop</button></div></form></div></div>`;
-  root.appendChild(modal);
+  modal.setAttribute("aria-label", workshop === undefined ? "Add Workshop" : "Edit Workshop");
+  const instance = mountModal(modal);
   const mode = modal.querySelector<HTMLSelectElement>("#editMode");
   const level = modal.querySelector<HTMLSelectElement>("#editLevel");
   const status = modal.querySelector<HTMLSelectElement>("#editStatus");
@@ -951,10 +991,10 @@ function openWorkshopEditor(id: number | null): void {
     renderPublicWorkshops();
     populatePublicDropdown();
     renderAdminWorkshops();
-    modal.querySelector<HTMLButtonElement>("[data-bs-dismiss='modal']")?.click();
+    instance.hide();
     showToast("Workshop saved.", "success");
   });
-  bootstrap.Modal.getOrCreateInstance(modal).show();
+  instance.show();
 }
 
 function renderAdminRegistrations(): void {

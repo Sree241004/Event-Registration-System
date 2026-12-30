@@ -330,3 +330,19 @@ body.portal-open > #contact { display: none !important; }
   .admin-overview-stats .stat-card strong { margin:0; font-size:21px; }
   .admin-overview-stats .stat-card > span { grid-column:1/-1; line-height:1.4; }
 }
+
+/* Separate, explicit administrator sign-up with demo account approval. */
+.admin-signup-screen .auth-panel { padding-block:32px; align-items:start; }
+.admin-signup-screen .auth-card > p { margin-bottom:14px; }
+.admin-signup-screen .auth-form { margin-top:14px; }
+.admin-approval { border:1px solid #dddafa; border-radius:12px; background:#f8f7ff; margin:16px 0 10px; padding:14px; min-width:0; }
+.admin-approval legend { float:none; width:auto; padding:0 5px; margin:0; color:#4f46b5; font-size:14px; font-weight:750; }
+.admin-approval p { color:#667085; font-size:12px; margin:0 0 8px; }
+.admin-approval #demoAdminApproval { color:#4f46b5; background:transparent; border:0; padding:0 0 10px; font-size:12px; font-weight:750; }
+.admin-approval .form-label { font-size:12px; }
+.admin-account-name { font-size:11px; font-weight:500; color:#64748b; border-left:1px solid #dfe5ef; padding-left:8px; }
+@media(max-width:575.98px) {
+  .admin-signup-screen .auth-panel { padding:24px 18px; }
+  .admin-identity span { flex-wrap:wrap; gap:4px; }
+  .admin-account-name { flex-basis:100%; padding-left:0; border:0; }
+}

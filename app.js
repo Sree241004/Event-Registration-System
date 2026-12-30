@@ -189,8 +189,9 @@ function openAuth(mode, tab = "user") {
         return;
     root.classList.add("open");
     document.body.classList.add("portal-open");
+    const adminSignup = mode === "signup" && tab === "admin";
     root.innerHTML = `
-    <section class="auth-screen">
+    <section class="auth-screen ${adminSignup ? "admin-signup-screen" : ""}">
       <div class="auth-visual">
         <div class="auth-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div>
         <div class="auth-copy"><h1>Learn today.<br>Lead tomorrow.</h1><p>Join practical weekend workshops led by industry experts and build skills you can use immediately.</p></div>
@@ -198,21 +199,22 @@ function openAuth(mode, tab = "user") {
       </div>
       <div class="auth-panel">
         <div class="auth-card">
-          <span class="section-label">${mode === "login" ? "WELCOME BACK" : "CREATE ACCOUNT"}</span>
-          <h2>${mode === "login" ? "Sign in to Skillora" : "Start learning today"}</h2>
-          <p>${mode === "login" ? "Choose a portal and continue to your workspace." : "Create a normal user account. Admin accounts are not created publicly."}</p>
+          <span class="section-label">${mode === "login" ? "WELCOME BACK" : adminSignup ? "ADMINISTRATION" : "CREATE ACCOUNT"}</span>
+          <h2>${mode === "login" ? "Sign in to Skillora" : adminSignup ? "Create administrator account" : "Start learning today"}</h2>
+          <p>${mode === "login" ? "Choose a portal and continue to your workspace." : adminSignup ? "Create a demo administrator account to manage workshops and participants." : "Create your user account to explore workshops and register."}</p>
           ${mode === "login" ? `<div class="auth-tabs"><button type="button" data-auth-tab="user" class="${tab === "user" ? "active" : ""}">User Login</button><button type="button" data-auth-tab="admin" class="${tab === "admin" ? "active" : ""}">Admin Login</button></div>` : ""}
           <form class="auth-form" id="authForm" novalidate>
             ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Full Name</label><input id="signupName" class="form-control" maxlength="60" autocomplete="name"></div>` : ""}
             <div class="mb-3"><label class="form-label">Email address</label><input id="authEmail" class="form-control" type="email" autocomplete="email" placeholder="you@example.com"></div>
             ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Phone Number</label><input id="signupPhone" class="form-control" inputmode="numeric" maxlength="10" autocomplete="tel"></div>` : ""}
             <div class="mb-1"><label class="form-label">Password</label><div class="password-wrap"><input id="authPassword" class="form-control" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="Enter password"><button type="button" class="password-toggle" aria-label="Show password"><i class="bi bi-eye"></i></button></div></div>
-            ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Experience level</label><select id="signupLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>` : ""}
-            <div id="authError" class="field-error"></div>
+            ${mode === "signup" && !adminSignup ? `<div class="mb-3"><label class="form-label">Experience level</label><select id="signupLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>` : ""}
+            ${adminSignup ? `<fieldset class="admin-approval"><legend><i class="bi bi-shield-check"></i> Administrator approval</legend><p>An existing administrator must approve a new admin account in this demo.</p><button type="button" id="demoAdminApproval">Use demo administrator</button><div class="mb-2"><label for="approvalEmail" class="form-label">Existing admin email</label><input id="approvalEmail" type="email" class="form-control" autocomplete="off"></div><div><label for="approvalPassword" class="form-label">Existing admin password</label><input id="approvalPassword" type="password" class="form-control" autocomplete="off"></div></fieldset>` : ""}
+            <div id="authError" class="field-error" role="alert"></div>
             ${mode === "login" ? `<div class="auth-options"><label><input type="checkbox"> Remember this session</label><button type="button" id="demoFill">Use demo</button></div>` : ""}
-            <button type="submit" class="auth-submit">${mode === "login" ? "Login" : "Create Account"} <i class="bi bi-arrow-right"></i></button>
+            <button type="submit" class="auth-submit">${mode === "login" ? "Login" : adminSignup ? "Create Admin Account" : "Create Account"} <i class="bi bi-arrow-right"></i></button>
           </form>
-          <div class="auth-switch">${mode === "login" ? `New to Skillora? <button type="button" id="switchSignup">Create an account</button>` : `Already registered? <button type="button" id="switchLogin">Sign in</button>`}</div>
+          <div class="auth-switch">${mode === "login" ? `<span id="signupPrompt">${tab === "admin" ? "Need administrator access?" : "New to Skillora?"}</span> <button type="button" id="switchSignup">${tab === "admin" ? "Create admin account" : "Create an account"}</button>` : `Already registered? <button type="button" id="switchLogin">${adminSignup ? "Admin Login" : "Sign in"}</button>`}</div>
           ${mode === "login" ? `<div class="demo-box"><strong>Demo accounts</strong><br>User: user@skillora.demo / User@123<br>Admin: admin@skillora.demo / Admin@123</div>` : ""}
         </div>
       </div>
@@ -224,6 +226,12 @@ function openAuth(mode, tab = "user") {
             authMode = button.dataset.authTab === "admin" ? "admin" : "user";
             root.querySelectorAll("[data-auth-tab]").forEach((item) => item.classList.remove("active"));
             button.classList.add("active");
+            const prompt = root.querySelector("#signupPrompt");
+            const signupButton = root.querySelector("#switchSignup");
+            if (prompt !== null)
+                prompt.textContent = authMode === "admin" ? "Need administrator access?" : "New to Skillora?";
+            if (signupButton !== null)
+                signupButton.textContent = authMode === "admin" ? "Create admin account" : "Create an account";
         });
     });
     root.querySelector(".password-toggle")?.addEventListener("click", () => {
@@ -243,8 +251,16 @@ function openAuth(mode, tab = "user") {
         if (password !== null)
             password.value = authMode === "admin" ? "Admin@123" : "User@123";
     });
-    root.querySelector("#switchSignup")?.addEventListener("click", () => openAuth("signup"));
-    root.querySelector("#switchLogin")?.addEventListener("click", () => openAuth("login"));
+    root.querySelector("#demoAdminApproval")?.addEventListener("click", () => {
+        const email = root.querySelector("#approvalEmail");
+        const password = root.querySelector("#approvalPassword");
+        if (email !== null)
+            email.value = "admin@skillora.demo";
+        if (password !== null)
+            password.value = "Admin@123";
+    });
+    root.querySelector("#switchSignup")?.addEventListener("click", () => openAuth("signup", authMode));
+    root.querySelector("#switchLogin")?.addEventListener("click", () => openAuth("login", authMode));
     root.querySelector("#authForm")?.addEventListener("submit", (event) => {
         event.preventDefault();
         const error = root.querySelector("#authError");
@@ -273,18 +289,55 @@ function openAuth(mode, tab = "user") {
                     error.textContent = "Password must be at least 6 characters.";
                 return;
             }
-            if (users.some((user) => user.email.toLowerCase() === email)) {
-                if (error !== null)
-                    error.textContent = "An account already exists with this email.";
+            const existingUser = users.find(candidate => candidate.email.toLowerCase() === email);
+            // Admin creation requires role-specific sign-up and approval from an existing
+            // admin. Local storage is only a frontend demo, not server-side authorization.
+            if (authMode === "admin") {
+                const approvalEmail = root.querySelector("#approvalEmail")?.value.trim().toLowerCase() ?? "";
+                const approvalPassword = root.querySelector("#approvalPassword")?.value ?? "";
+                const approver = users.find(candidate => candidate.role === "admin" && candidate.email.toLowerCase() === approvalEmail && candidate.password === approvalPassword);
+                if (approver === undefined) {
+                    if (error !== null)
+                        error.textContent = "Enter valid existing administrator credentials to approve this account.";
+                    return;
+                }
+            }
+            if (existingUser !== undefined) {
+                // Repair an account accidentally created by the old user-only sign-up.
+                // Do not change an existing learner with workshop/ticket history.
+                if (authMode !== "admin" || existingUser.role !== "user") {
+                    if (error !== null)
+                        error.textContent = "An account already exists with this email. Please sign in.";
+                    return;
+                }
+                if (existingUser.password !== password) {
+                    if (error !== null)
+                        error.textContent = "This email is already a user account. Enter its current password to convert it.";
+                    return;
+                }
+                if (registrations.some(item => item.userId === existingUser.id)) {
+                    if (error !== null)
+                        error.textContent = "This email has workshop history. Use a different email to keep the user account and its tickets.";
+                    return;
+                }
+                if (!confirmAction("This email was previously registered as a user. Convert that account to an administrator account?"))
+                    return;
+                existingUser.role = "admin";
+                existingUser.fullName = name;
+                existingUser.phone = phone;
+                saveValue(STORAGE_USERS, users);
+                setSessionUser(existingUser);
+                showToast("Administrator account updated successfully.", "success");
+                openPortal("admin", "overview");
                 return;
             }
-            const level = root.querySelector("#signupLevel")?.value ?? "Beginner";
-            const newUser = { id: users.length === 0 ? 1 : Math.max(...users.map((user) => user.id)) + 1, fullName: name, email, phone, password, role: "user", experienceLevel: level, createdAt: new Date().toISOString() };
+            const level = root.querySelector("#signupLevel")?.value ?? (authMode === "admin" ? "Advanced" : "Beginner");
+            const newUser = { id: users.length === 0 ? 1 : Math.max(...users.map((user) => user.id)) + 1, fullName: name, email, phone, password, role: authMode, experienceLevel: level, createdAt: new Date().toISOString() };
             users.push(newUser);
             saveValue(STORAGE_USERS, users);
             setSessionUser(newUser);
-            showToast("Your user account was created.", "success");
-            openPortal("user", "overview");
+            showToast(authMode === "admin" ? "Your administrator account was created." : "Your user account was created.", "success");
+            openPortal(newUser.role, "overview");
             return;
         }
         if (email === "" || password === "") {
@@ -810,7 +863,7 @@ function workshopStats(workshop) {
         occupancy: workshop.maximumSeats > 0 ? Math.min(100, Math.round(active.length / workshop.maximumSeats * 100)) : 0
     };
 }
-function adminSidebar(active) {
+function adminSidebar(user, active) {
     const items = [
         ["overview", "grid-1x2-fill", "Dashboard", "Home"],
         ["workshops", "journal-bookmark", "Manage Workshops", "Events"],
@@ -820,7 +873,7 @@ function adminSidebar(active) {
         ["reports", "graph-up", "Reports", "Stats"],
         ["settings", "gear", "Settings", "Settings"]
     ];
-    return `<aside class="dashboard-sidebar admin-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><p class="admin-sidebar-caption">Administration</p><nav class="dash-nav admin-dash-nav">${items.map(item => `<button type="button" data-admin-view="${item[0]}" aria-label="${item[2]}" ${active === item[0] ? 'class="active" aria-current="page"' : ""}><i class="bi bi-${item[1]}"></i><span class="admin-nav-long">${item[2]}</span><span class="admin-nav-short">${item[3]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">SA</div><div><strong>Skillora Admin</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
+    return `<aside class="dashboard-sidebar admin-sidebar"><div class="dash-brand"><span class="brand-mark"><i class="bi bi-stars"></i></span><span>Skillora</span></div><p class="admin-sidebar-caption">Administration</p><nav class="dash-nav admin-dash-nav">${items.map(item => `<button type="button" data-admin-view="${item[0]}" aria-label="${item[2]}" ${active === item[0] ? 'class="active" aria-current="page"' : ""}><i class="bi bi-${item[1]}"></i><span class="admin-nav-long">${item[2]}</span><span class="admin-nav-short">${item[3]}</span></button>`).join("")}</nav><div class="dash-sidebar-bottom"><div class="dash-profile"><div class="dash-avatar">${escapeHtml(getInitials(user.fullName))}</div><div><strong>${escapeHtml(user.fullName)}</strong><small>Administrator</small></div></div><div class="dash-nav"><button type="button" data-admin-logout><i class="bi bi-box-arrow-right"></i><span>Logout</span></button></div></div></aside>`;
 }
 function renderAdminPortal(view, workshopId) {
     const user = getSessionUser();
@@ -829,7 +882,7 @@ function renderAdminPortal(view, workshopId) {
         openAuth("login", "admin");
         return;
     }
-    root.innerHTML = `<div class="dashboard-shell admin-shell">${adminSidebar(view)}<main class="dashboard-main admin-main"><header class="admin-identity"><span><i class="bi bi-shield-check"></i> Administrator workspace</span><button type="button" id="adminTopLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></header><div id="adminView"></div></main></div>`;
+    root.innerHTML = `<div class="dashboard-shell admin-shell">${adminSidebar(user, view)}<main class="dashboard-main admin-main"><header class="admin-identity"><span><i class="bi bi-shield-check"></i> Administrator workspace <small class="admin-account-name">${escapeHtml(user.fullName)}</small></span><button type="button" id="adminTopLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></header><div id="adminView"></div></main></div>`;
     root.querySelectorAll("[data-admin-view]").forEach(button => button.addEventListener("click", () => renderAdminPortal(button.dataset.adminView ?? "overview")));
     root.querySelector("[data-admin-logout]")?.addEventListener("click", logout);
     root.querySelector("#adminTopLogout")?.addEventListener("click", logout);

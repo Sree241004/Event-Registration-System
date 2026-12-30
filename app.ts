@@ -49,6 +49,17 @@ interface Registration {
   attendedAt?: string;
 }
 
+interface RegistrationInput {
+  fullName: string;
+  email: string;
+  phone: string;
+  workshopId: number;
+  experienceLevel: string;
+}
+
+type RegistrationField = "fullName" | "email" | "phone" | "workshopSelect" | "experienceLevel";
+type RegistrationErrors = Partial<Record<RegistrationField, string>>;
+
 interface Ticket {
   id: string;
   registrationId: number;
@@ -105,6 +116,7 @@ const STORAGE_REGISTRATIONS = "skillora_registrations";
 const STORAGE_TICKETS = "skillora_tickets";
 const STORAGE_ATTENDANCE = "skillora_attendance";
 const SESSION_USER = "skillora_session_user";
+const SESSION_REGISTRATION_COUNTS = "skillora_session_registration_counts";
 
 function getNextSaturday(offsetWeeks: number): Date {
   const today = new Date();
@@ -199,6 +211,85 @@ function availableSeats(workshop: Workshop): number {
   return Math.max(0, workshop.maximumSeats - activeRegistrations(workshop.id).length);
 }
 
+function validateName(value: string): string {
+  const name = value.trim();
+  if (name === "") return "Enter your full name.";
+  if (name.length < 3 || name.length > 60) return "Name must contain 3–60 characters.";
+  return /^[A-Za-z][A-Za-z\s'-]+$/.test(name) ? "" : "Use only letters, spaces, apostrophes and hyphens.";
+}
+
+function validateEmail(value: string): string {
+  if (value.trim() === "") return "Enter your email address.";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim()) ? "" : "Enter a valid email address.";
+}
+
+function validatePhone(value: string): string {
+  return /^[0-9]{10}$/.test(value.trim()) ? "" : "Enter exactly 10 numeric digits.";
+}
+
+function validateWorkshop(workshopId: number): string {
+  const workshop = getWorkshopById(workshopId);
+  if (workshop === undefined || workshop.status !== "available") return "Select an available workshop.";
+  if (availableSeats(workshop) === 0) return "This workshop is fully booked.";
+  return "";
+}
+
+function validateExperience(value: string): string {
+  return ["Beginner", "Intermediate", "Advanced"].includes(value) ? "" : "Select an experience level.";
+}
+
+function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+// Match normalized email and workshop. A cancelled registration releases its seat
+// and may be replaced, without creating two active registrations.
+function isDuplicateRegistration(email: string, workshopId: number, userId: number): boolean {
+  return registrations.filter(registration =>
+    registration.workshopId === workshopId &&
+    registration.status !== "cancelled" &&
+    (normalizeEmail(registration.email) === normalizeEmail(email) || registration.userId === userId)
+  ).length > 0;
+}
+
+function validateRegistration(input: RegistrationInput, user: User): RegistrationErrors {
+  const errors: RegistrationErrors = {};
+  const nameError = validateName(input.fullName);
+  const emailError = validateEmail(input.email);
+  const phoneError = validatePhone(input.phone);
+  const workshopError = validateWorkshop(input.workshopId);
+  const levelError = validateExperience(input.experienceLevel);
+  if (nameError) errors.fullName = nameError;
+  if (emailError) errors.email = emailError;
+  else if (normalizeEmail(input.email) !== normalizeEmail(user.email)) errors.email = "Use the email address of your signed-in account.";
+  if (phoneError) errors.phone = phoneError;
+  if (workshopError) errors.workshopSelect = workshopError;
+  else if (isDuplicateRegistration(input.email, input.workshopId, user.id)) errors.workshopSelect = "You have already registered for this workshop.";
+  if (levelError) errors.experienceLevel = levelError;
+  return errors;
+}
+
+function readSessionRegistrationCounts(): Record<string, number> {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SESSION_REGISTRATION_COUNTS) ?? "{}");
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function getSessionRegistrationCount(user: User | null = getSessionUser()): number {
+  if (user === null) return 0;
+  const count = readSessionRegistrationCounts()[String(user.id)];
+  return typeof count === "number" && Number.isFinite(count) && count >= 0 ? count : 0;
+}
+
+function incrementSessionRegistrationCount(user: User): void {
+  const counts = readSessionRegistrationCounts();
+  counts[String(user.id)] = getSessionRegistrationCount(user) + 1;
+  sessionStorage.setItem(SESSION_REGISTRATION_COUNTS, JSON.stringify(counts));
+}
+
 function getInitials(name: string): string {
   return name.split(/\s+/).filter((part: string): boolean => part.length > 0).slice(0, 2).map((part: string): string => part.charAt(0).toUpperCase()).join("");
 }
@@ -257,13 +348,7 @@ function renderPublicWorkshops(): void {
     if (description !== null) description.textContent = workshop.description;
     if (date !== null) date.textContent = displayDate(workshop.date);
     column.querySelector<HTMLButtonElement>(".workshop-register")?.addEventListener("click", (): void => {
-      const user = getSessionUser();
-      if (user?.role === "user") {
-        openPortal("user", "explore");
-        window.setTimeout((): void => openRegistrationModal(workshop.id), 100);
-      } else {
-        openAuth("login", "user");
-      }
+      selectWebsiteWorkshop(workshop.id);
     });
     grid.appendChild(column);
   });
@@ -292,6 +377,39 @@ function openPortal(role: "user" | "admin", view: string): void {
   updateAuthNavigation();
 }
 
+function openWorkshopWebsite(section: "home" | "workshops" | "register" = "home"): void {
+  const user = getSessionUser();
+  const root = document.querySelector<HTMLDivElement>("#portalRoot");
+  if (user === null || user.role !== "user" || root === null) {
+    openAuth("login", "user");
+    return;
+  }
+  root.classList.remove("open");
+  root.innerHTML = "";
+  document.body.classList.remove("portal-open");
+  renderPublicWorkshops();
+  populatePublicDropdown();
+  resetRegistrationForm();
+  fillRegistrationProfile(user);
+  updatePublicRegistrationCount();
+  updateAuthNavigation();
+  // Reveal the homepage immediately when returning from the dashboard.
+  document.querySelectorAll(".reveal").forEach(element => element.classList.add("visible"));
+  window.requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ behavior: "instant" }));
+}
+
+function selectWebsiteWorkshop(workshopId: number): void {
+  if (getSessionUser()?.role !== "user") {
+    openAuth("login", "user");
+    return;
+  }
+  const select = document.querySelector<HTMLSelectElement>("#workshopSelect");
+  if (select === null) return;
+  select.value = String(workshopId);
+  select.dispatchEvent(new Event("change"));
+  document.querySelector("#register")?.scrollIntoView({ behavior: "smooth" });
+}
+
 function openAuth(mode: "login" | "signup", tab: "user" | "admin" = "user"): void {
   const root = document.querySelector<HTMLDivElement>("#portalRoot");
   if (root === null) return;
@@ -312,11 +430,11 @@ function openAuth(mode: "login" | "signup", tab: "user" | "admin" = "user"): voi
           <p>${mode === "login" ? "Choose a portal and continue to your workspace." : adminSignup ? "Create a demo administrator account to manage workshops and participants." : "Create your user account to explore workshops and register."}</p>
           ${mode === "login" ? `<div class="auth-tabs"><button type="button" data-auth-tab="user" class="${tab === "user" ? "active" : ""}">User Login</button><button type="button" data-auth-tab="admin" class="${tab === "admin" ? "active" : ""}">Admin Login</button></div>` : ""}
           <form class="auth-form" id="authForm" novalidate>
-            ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Full Name</label><input id="signupName" class="form-control" maxlength="60" autocomplete="name"></div>` : ""}
-            <div class="mb-3"><label class="form-label">Email address</label><input id="authEmail" class="form-control" type="email" autocomplete="email" placeholder="you@example.com"></div>
-            ${mode === "signup" ? `<div class="mb-3"><label class="form-label">Phone Number</label><input id="signupPhone" class="form-control" inputmode="numeric" maxlength="10" autocomplete="tel"></div>` : ""}
-            <div class="mb-1"><label class="form-label">Password</label><div class="password-wrap"><input id="authPassword" class="form-control" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="Enter password"><button type="button" class="password-toggle" aria-label="Show password"><i class="bi bi-eye"></i></button></div></div>
-            ${mode === "signup" && !adminSignup ? `<div class="mb-3"><label class="form-label">Experience level</label><select id="signupLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>` : ""}
+            ${mode === "signup" ? `<div class="mb-3"><label class="form-label" for="signupName">Full Name</label><input id="signupName" class="form-control" maxlength="60" autocomplete="name"></div>` : ""}
+            <div class="mb-3"><label class="form-label" for="authEmail">Email address</label><input id="authEmail" class="form-control" type="email" autocomplete="email" placeholder="you@example.com"></div>
+            ${mode === "signup" ? `<div class="mb-3"><label class="form-label" for="signupPhone">Phone Number</label><input id="signupPhone" class="form-control" inputmode="numeric" maxlength="10" autocomplete="tel"></div>` : ""}
+            <div class="mb-1"><label for="authPassword" class="form-label">Password</label><div class="password-wrap"><input id="authPassword" class="form-control" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="Enter password"><button type="button" class="password-toggle" aria-label="Show password"><i class="bi bi-eye"></i></button></div></div>
+            ${mode === "signup" && !adminSignup ? `<div class="mb-3"><label class="form-label" for="signupLevel">Experience level</label><select id="signupLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>` : ""}
             ${adminSignup ? `<fieldset class="admin-approval"><legend><i class="bi bi-shield-check"></i> Administrator approval</legend><p>An existing administrator must approve a new admin account in this demo.</p><button type="button" id="demoAdminApproval">Use demo administrator</button><div class="mb-2"><label for="approvalEmail" class="form-label">Existing admin email</label><input id="approvalEmail" type="email" class="form-control" autocomplete="off"></div><div><label for="approvalPassword" class="form-label">Existing admin password</label><input id="approvalPassword" type="password" class="form-control" autocomplete="off"></div></fieldset>` : ""}
             <div id="authError" class="field-error" role="alert"></div>
             ${mode === "login" ? `<div class="auth-options"><label><input type="checkbox"> Remember this session</label><button type="button" id="demoFill">Use demo</button></div>` : ""}
@@ -369,9 +487,8 @@ function openAuth(mode: "login" | "signup", tab: "user" | "admin" = "user"): voi
     if (mode === "signup") {
       const name = root.querySelector<HTMLInputElement>("#signupName")?.value.trim() ?? "";
       const phone = root.querySelector<HTMLInputElement>("#signupPhone")?.value.trim() ?? "";
-      if (name.length < 3 || !/^[A-Za-z][A-Za-z\s'-]+$/.test(name)) { if (error !== null) error.textContent = "Enter a valid full name."; return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { if (error !== null) error.textContent = "Enter a valid email address."; return; }
-      if (!/^[0-9]{10}$/.test(phone)) { if (error !== null) error.textContent = "Phone number must contain 10 digits."; return; }
+      const validationError = validateName(name) || validateEmail(email) || validatePhone(phone);
+      if (validationError) { if (error !== null) error.textContent = validationError; return; }
       if (password.length < 6) { if (error !== null) error.textContent = "Password must be at least 6 characters."; return; }
       const existingUser = users.find(candidate => candidate.email.toLowerCase() === email);
       // Admin creation requires role-specific sign-up and approval from an existing
@@ -483,28 +600,24 @@ function mountModal(modal: HTMLDivElement, onHidden?: () => void): BootstrapModa
   return instance;
 }
 
-function registerForWorkshop(workshopId: number, userOverride?: User): Registration | null {
-  const user = userOverride ?? getSessionUser();
+function registerForWorkshop(workshopId: number, details?: RegistrationInput): Registration | null {
+  const user = getSessionUser();
   if (user === null || user.role !== "user") {
     openAuth("login", "user");
     return null;
   }
+  const input: RegistrationInput = details ?? {
+    fullName: user.fullName, email: user.email, phone: user.phone,
+    workshopId, experienceLevel: user.experienceLevel
+  };
+  const errors = validateRegistration(input, user);
+  const firstError = Object.values(errors)[0];
+  if (firstError !== undefined) {
+    showToast(firstError, "error");
+    return null;
+  }
   const workshop = getWorkshopById(workshopId);
-  if (workshop === undefined || workshop.status !== "available") {
-    showToast("This workshop is not currently available.", "error");
-    return null;
-  }
-  if (availableSeats(workshop) <= 0) {
-    showToast("This workshop is fully booked.", "error");
-    return null;
-  }
-  const duplicate = registrations.some((registration: Registration): boolean =>
-    registration.userId === user.id && registration.workshopId === workshopId && registration.status !== "cancelled"
-  );
-  if (duplicate) {
-    showToast("You have already registered for this workshop.", "error");
-    return null;
-  }
+  if (workshop === undefined || input.workshopId !== workshopId) return null;
 
   const id = generateRegistrationId();
   const ticketId = generateTicketId(workshop);
@@ -512,11 +625,11 @@ function registerForWorkshop(workshopId: number, userOverride?: User): Registrat
   const registration: Registration = {
     id,
     userId: user.id,
-    fullName: user.fullName,
-    email: user.email,
-    phone: user.phone,
+    fullName: input.fullName.trim(),
+    email: normalizeEmail(input.email),
+    phone: input.phone.trim(),
     workshopId,
-    experienceLevel: user.experienceLevel,
+    experienceLevel: input.experienceLevel,
     status: "confirmed",
     registrationDate: new Date().toISOString(),
     ticketId
@@ -526,6 +639,7 @@ function registerForWorkshop(workshopId: number, userOverride?: User): Registrat
   tickets.push(ticket);
   saveValue(STORAGE_REGISTRATIONS, registrations);
   saveValue(STORAGE_TICKETS, tickets);
+  incrementSessionRegistrationCount(user);
   showToast("Registration confirmed. Your ticket is ready.", "success");
   renderPublicWorkshops();
   updatePublicRegistrationCount();
@@ -534,70 +648,135 @@ function registerForWorkshop(workshopId: number, userOverride?: User): Registrat
 
 function updatePublicRegistrationCount(): void {
   const element = document.querySelector<HTMLSpanElement>("#registrationCount");
-  if (element !== null) element.textContent = String(registrations.length);
+  if (element !== null) element.textContent = String(getSessionRegistrationCount());
+}
+
+function readRegistrationForm(): RegistrationInput {
+  return {
+    fullName: document.querySelector<HTMLInputElement>("#fullName")?.value.trim() ?? "",
+    email: document.querySelector<HTMLInputElement>("#email")?.value.trim() ?? "",
+    phone: document.querySelector<HTMLInputElement>("#phone")?.value.trim() ?? "",
+    workshopId: Number(document.querySelector<HTMLSelectElement>("#workshopSelect")?.value ?? ""),
+    experienceLevel: document.querySelector<HTMLSelectElement>("#experienceLevel")?.value ?? ""
+  };
+}
+
+const registrationFields: RegistrationField[] = ["fullName", "email", "phone", "workshopSelect", "experienceLevel"];
+
+function renderFieldError(field: RegistrationField, message: string): void {
+  const control = document.getElementById(field);
+  const feedback = document.getElementById(field === "workshopSelect" ? "workshopError" : `${field}Error`);
+  if (feedback !== null) feedback.textContent = message;
+  if (control !== null) {
+    control.classList.toggle("is-invalid", message !== "");
+    if (message) control.setAttribute("aria-invalid", "true");
+    else control.removeAttribute("aria-invalid");
+  }
+}
+
+function clearRegistrationFeedback(): void {
+  registrationFields.forEach(field => renderFieldError(field, ""));
+  const feedback = document.querySelector("#formFeedback");
+  if (feedback !== null) {
+    feedback.textContent = "";
+    feedback.classList.remove("success");
+  }
+  const confirmation = document.querySelector("#pageConfirmation");
+  if (confirmation !== null) confirmation.textContent = "";
+}
+
+function updateWorkshopSummary(): void {
+  const summary = document.querySelector<HTMLDivElement>("#summaryContent");
+  if (summary === null) return;
+  const input = readRegistrationForm();
+  const workshop = getWorkshopById(input.workshopId);
+  if (workshop === undefined) {
+    summary.innerHTML = '<div class="summary-empty"><div class="summary-empty-icon"><i class="bi bi-journal-plus"></i></div><p>Select a workshop to see your registration details.</p></div>';
+    return;
+  }
+  summary.innerHTML = `<div class="summary-workshop"><span class="summary-icon ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></span><div><small>SELECTED WORKSHOP</small><strong>${escapeHtml(workshop.title)}</strong></div></div>
+    <div class="summary-lines"><div class="summary-line"><span>Date</span><strong>${displayDate(workshop.date)}</strong></div><div class="summary-line"><span>Duration</span><strong>${escapeHtml(workshop.duration)}</strong></div><div class="summary-line"><span>Mode</span><strong>${escapeHtml(workshop.mode)}</strong></div><div class="summary-line"><span>Experience</span><strong>${escapeHtml(input.experienceLevel)}</strong></div></div>
+    <div class="summary-total"><span>Total amount</span><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div>`;
+}
+
+function resetRegistrationForm(): void {
+  const form = document.querySelector<HTMLFormElement>("#registrationForm");
+  if (form !== null) {
+    // Set values explicitly so Reset also works when our handler prevents the native reset.
+    registrationFields.forEach(field => {
+      const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${field}`);
+      if (control !== null) control.value = field === "experienceLevel" ? "Beginner" : "";
+    });
+  }
+  clearRegistrationFeedback();
+  updateWorkshopSummary();
+}
+
+function fillRegistrationProfile(user: User): void {
+  const values: Partial<Record<RegistrationField, string>> = {
+    fullName: user.fullName, email: user.email, phone: user.phone, experienceLevel: user.experienceLevel
+  };
+  Object.entries(values).forEach(([id, value]) => {
+    const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`);
+    if (control !== null && value !== undefined) control.value = value;
+  });
+  clearRegistrationFeedback();
+  updateWorkshopSummary();
+}
+
+function showRegistrationConfirmation(registration: Registration): void {
+  const feedback = document.querySelector("#formFeedback");
+  const confirmation = document.querySelector("#pageConfirmation");
+  if (feedback !== null) {
+    feedback.textContent = "Registration successful! Your ticket is ready.";
+    feedback.classList.add("success");
+  }
+  if (confirmation !== null) confirmation.textContent = `Confirmed · Ticket ${registration.ticketId}`;
+  updatePublicRegistrationCount();
+  showTicketModal(registration.ticketId);
 }
 
 function setupPublicRegistration(): void {
   const form = document.querySelector<HTMLFormElement>("#registrationForm");
-  const select = document.querySelector<HTMLSelectElement>("#workshopSelect");
-  const name = document.querySelector<HTMLInputElement>("#fullName");
-  const email = document.querySelector<HTMLInputElement>("#email");
-  const phone = document.querySelector<HTMLInputElement>("#phone");
-  const level = document.querySelector<HTMLSelectElement>("#experienceLevel");
-  const summary = document.querySelector<HTMLDivElement>("#summaryContent");
-
-  const updateSummary = (): void => {
-    if (summary === null || select === null) return;
-    const workshop = getWorkshopById(Number(select.value));
-    if (workshop === undefined) {
-      summary.innerHTML = `<div class="summary-empty"><div class="summary-empty-icon"><i class="bi bi-journal-plus"></i></div><p>Select a workshop to see your registration details.</p></div>`;
-      return;
-    }
-    summary.innerHTML = `<div class="summary-workshop"><span class="summary-icon ${workshop.artClass}"><i class="bi ${workshop.icon}"></i></span><div><small>SELECTED WORKSHOP</small><strong></strong></div></div>
-      <div class="summary-lines"><div class="summary-line"><span>Date</span><strong>${displayDate(workshop.date)}</strong></div><div class="summary-line"><span>Duration</span><strong>${workshop.duration}</strong></div><div class="summary-line"><span>Mode</span><strong>${workshop.mode}</strong></div><div class="summary-line"><span>Experience</span><strong>${level?.value ?? "Beginner"}</strong></div></div>
-      <div class="summary-total"><span>Total amount</span><strong>₹${workshop.fee.toLocaleString("en-IN")}</strong></div>`;
-    const strong = summary.querySelector(".summary-workshop strong");
-    if (strong !== null) strong.textContent = workshop.title;
-  };
-
-  select?.addEventListener("change", updateSummary);
-  level?.addEventListener("change", updateSummary);
-  document.querySelector<HTMLButtonElement>("#resetButton")?.addEventListener("click", (event: MouseEvent): void => {
-    event.preventDefault();
-    form?.reset();
-    if (level !== null) level.value = "Beginner";
-    updateSummary();
-  });
-
-  form?.addEventListener("submit", (event: SubmitEvent): void => {
-    event.preventDefault();
-    const user = getSessionUser();
-    if (user === null || user.role !== "user") {
-      openAuth("login", "user");
-      showToast("Sign in to complete your registration.", "info");
-      return;
-    }
-    if (name !== null) name.value = user.fullName;
-    if (email !== null) email.value = user.email;
-    if (phone !== null) phone.value = user.phone;
-    if (select === null || select.value === "") {
-      showToast("Please select a workshop.", "error");
-      return;
-    }
-    const registration = registerForWorkshop(Number(select.value), user);
-    if (registration !== null) showTicketModal(registration.ticketId);
-  });
-
-  document.querySelectorAll<HTMLButtonElement>("[data-workshop-id]").forEach((button: HTMLButtonElement): void => {
-    button.addEventListener("click", (): void => {
-      if (select !== null) {
-        select.value = button.dataset.workshopId ?? "";
-        select.dispatchEvent(new Event("change"));
-        document.querySelector("#register")?.scrollIntoView({ behavior: "smooth" });
-      }
+  if (form === null) return;
+  registrationFields.forEach(field => {
+    const element = document.getElementById(field);
+    element?.addEventListener(field === "workshopSelect" || field === "experienceLevel" ? "change" : "input", (): void => {
+      renderFieldError(field, "");
+      const feedback = document.querySelector("#formFeedback");
+      if (feedback !== null) { feedback.textContent = ""; feedback.classList.remove("success"); }
+      const confirmation = document.querySelector("#pageConfirmation");
+      if (confirmation !== null) confirmation.textContent = "";
+      if (field === "workshopSelect" || field === "experienceLevel") updateWorkshopSummary();
     });
   });
-  updateSummary();
+  form.addEventListener("reset", (event: Event): void => {
+    event.preventDefault();
+    resetRegistrationForm();
+  });
+  document.querySelector("#useProfileDetails")?.addEventListener("click", (): void => {
+    const user = getSessionUser();
+    if (user?.role === "user") fillRegistrationProfile(user);
+  });
+  form.addEventListener("submit", (event: SubmitEvent): void => {
+    event.preventDefault();
+    const user = getSessionUser();
+    if (user === null || user.role !== "user") { openAuth("login", "user"); return; }
+    clearRegistrationFeedback();
+    const input = readRegistrationForm();
+    const errors = validateRegistration(input, user);
+    registrationFields.forEach(field => renderFieldError(field, errors[field] ?? ""));
+    if (Object.keys(errors).length > 0) {
+      const feedback = document.querySelector("#formFeedback");
+      if (feedback !== null) feedback.textContent = "Please correct the highlighted fields.";
+      const firstField = registrationFields.find(field => Boolean(errors[field]));
+      if (firstField !== undefined) document.getElementById(firstField)?.focus();
+      return;
+    }
+    const registration = registerForWorkshop(input.workshopId, input);
+    if (registration !== null) showRegistrationConfirmation(registration);
+  });
+  updateWorkshopSummary();
   updatePublicRegistrationCount();
 }
 
@@ -676,13 +855,14 @@ function renderUserOverview(): void {
   if (user === null || view === null) return;
   const mine = registrations.filter((registration: Registration): boolean => registration.userId === user.id);
   const active = mine.filter((registration: Registration): boolean => registration.status !== "cancelled");
-  const completed = 0;
+  const completed = active.filter(registration => registration.attendedAt !== undefined).length;
   const mineTickets = tickets.filter((ticket: Ticket): boolean => mine.some((registration: Registration): boolean => registration.ticketId === ticket.id));
   const upcoming = active.filter((registration: Registration): boolean => {
     const workshop = getWorkshopById(registration.workshopId);
     return workshop !== undefined && new Date(`${workshop.date}T23:59:00`).getTime() >= Date.now();
   });
   view.innerHTML = `<div class="dash-topbar"><div><h1>Welcome back, ${user.fullName}!</h1></div><div class="dash-actions"><div class="dash-search-wrap"><i class="bi bi-search"></i><input class="dash-search" id="overviewSearch" placeholder="Search workshops"></div><button class="icon-btn" type="button" aria-label="Notifications"><i class="bi bi-bell"></i></button></div></div>
+    <div class="user-website-entry"><div><strong>Skillora website</strong><span>Explore the homepage, workshop details and registration form.</span></div><button type="button" class="primary-small" id="visitWorkshopWebsite"><i class="bi bi-globe"></i> Visit website</button></div>
     <div class="stat-grid">
       ${statCard("journal-check", String(active.length), "Registered Workshops")}
       ${statCard("calendar-event", String(upcoming.length), "Upcoming Workshops")}
@@ -690,6 +870,7 @@ function renderUserOverview(): void {
       ${statCard("ticket-perforated", String(mineTickets.filter((ticket: Ticket): boolean => ticket.status === "valid").length), "Available Tickets")}
     </div>
     <div class="content-grid"><section class="dash-card"><div class="dash-card-head"><h2>Upcoming workshops</h2><button type="button" class="text-primary border-0 bg-transparent" data-go-explore>View all</button></div><div class="dash-card-body" id="upcomingCards"></div></section><section class="dash-card"><div class="dash-card-head"><h2>Quick access</h2></div><div class="dash-card-body"><button class="primary-small w-100 mb-2" type="button" data-go-tickets><i class="bi bi-ticket-perforated"></i> View My Tickets</button><button class="btn btn-light w-100" type="button" data-go-workshops>Manage Registrations</button></div></section></div>`;
+  view.querySelector("#visitWorkshopWebsite")?.addEventListener("click", (): void => openWorkshopWebsite("home"));
   view.querySelector("[data-go-explore]")?.addEventListener("click", (): void => renderUserPortal("explore"));
   view.querySelector("[data-go-tickets]")?.addEventListener("click", (): void => renderUserPortal("tickets"));
   view.querySelector("[data-go-workshops]")?.addEventListener("click", (): void => renderUserPortal("workshops"));
@@ -714,7 +895,7 @@ function renderUserExplore(): void {
   const user = getSessionUser();
   const view = document.querySelector<HTMLDivElement>("#userView");
   if (user === null || view === null) return;
-  view.innerHTML = `<div class="dash-topbar"><h1>Explore Workshops</h1></div><div class="filter-bar"><input id="workshopSearch" class="form-control filter-search" placeholder="Search workshops"><select id="workshopFilter" class="form-select"><option value="">All levels</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div id="userWorkshopGrid" class="user-workshop-grid"></div>`;
+  view.innerHTML = `<div class="dash-topbar"><h1>Explore Workshops</h1><button type="button" class="primary-small" id="openRegistrationForm">Registration form</button></div><div class="filter-bar"><input id="workshopSearch" class="form-control filter-search" placeholder="Search workshops"><select id="workshopFilter" class="form-select"><option value="">All levels</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div id="userWorkshopGrid" class="user-workshop-grid"></div>`;
   const render = (): void => {
     const search = (view.querySelector<HTMLInputElement>("#workshopSearch")?.value ?? "").trim().toLowerCase();
     const level = view.querySelector<HTMLSelectElement>("#workshopFilter")?.value ?? "";
@@ -731,6 +912,7 @@ function renderUserExplore(): void {
     }).join("") || `<div class="empty-state w-100"><div><i class="bi bi-search"></i>No workshops match your filters.</div></div>`;
     grid.querySelectorAll<HTMLButtonElement>("[data-register]").forEach((button: HTMLButtonElement): void => button.addEventListener("click", (): void => openRegistrationModal(Number(button.dataset.register))));
   };
+  view.querySelector("#openRegistrationForm")?.addEventListener("click", (): void => openWorkshopWebsite("register"));
   view.querySelector("#workshopSearch")?.addEventListener("input", render);
   view.querySelector("#workshopFilter")?.addEventListener("change", render);
   render();
@@ -810,7 +992,7 @@ function renderUserProfile(): void {
   const user = getSessionUser();
   const view = document.querySelector<HTMLDivElement>("#userView");
   if (user === null || view === null) return;
-  view.innerHTML = `<div class="dash-topbar"><h1>My Profile</h1></div><section class="dash-card profile-card"><div class="profile-head"><div class="profile-avatar">${getInitials(user.fullName)}</div><div><h2 class="fs-5 mb-1">${user.fullName}</h2><span class="text-secondary fs-12">${user.email}</span></div></div><form class="profile-form" id="profileForm"><div class="profile-form-grid"><div><label class="form-label">Full Name</label><input id="profileName" class="form-control" value="${user.fullName}" maxlength="60"></div><div><label class="form-label">Email</label><input class="form-control" value="${user.email}" disabled></div><div><label class="form-label">Phone</label><input id="profilePhone" class="form-control" value="${user.phone}" maxlength="10"></div><div><label class="form-label">Experience Level</label><select id="profileLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div><div id="profileError" class="field-error"></div><div class="d-flex flex-wrap gap-2 mt-3"><button type="submit" class="primary-small">Save Changes</button><button type="button" class="btn btn-outline-danger" id="profileLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></div></form></section>`;
+  view.innerHTML = `<div class="dash-topbar"><h1>My Profile</h1></div><section class="dash-card profile-card"><div class="profile-head"><div class="profile-avatar">${getInitials(user.fullName)}</div><div><h2 class="fs-5 mb-1">${user.fullName}</h2><span class="text-secondary fs-12">${user.email}</span></div></div><form class="profile-form" id="profileForm"><div class="profile-form-grid"><div><label class="form-label" for="profileName">Full Name</label><input id="profileName" class="form-control" value="${user.fullName}" maxlength="60"></div><div><label class="form-label">Email</label><input class="form-control" value="${user.email}" disabled></div><div><label class="form-label" for="profilePhone">Phone</label><input id="profilePhone" class="form-control" value="${user.phone}" maxlength="10"></div><div><label class="form-label" for="profileLevel">Experience Level</label><select id="profileLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div><div id="profileError" class="field-error"></div><div class="d-flex flex-wrap gap-2 mt-3"><button type="submit" class="primary-small">Save Changes</button><button type="button" class="btn btn-outline-danger" id="profileLogout"><i class="bi bi-box-arrow-right"></i> Logout</button></div></form></section>`;
   view.querySelector("#profileLogout")?.addEventListener("click", logout);
   const level = view.querySelector<HTMLSelectElement>("#profileLevel");
   if (level !== null) level.value = user.experienceLevel;
@@ -820,8 +1002,8 @@ function renderUserProfile(): void {
     const phone = view.querySelector<HTMLInputElement>("#profilePhone")?.value.trim() ?? "";
     const profileLevel = view.querySelector<HTMLSelectElement>("#profileLevel")?.value ?? "Beginner";
     const error = view.querySelector<HTMLDivElement>("#profileError");
-    if (name.length < 3) { if (error !== null) error.textContent = "Name must contain at least 3 characters."; return; }
-    if (!/^[0-9]{10}$/.test(phone)) { if (error !== null) error.textContent = "Enter exactly 10 digits."; return; }
+    const validationError = validateName(name) || validatePhone(phone) || validateExperience(profileLevel);
+    if (validationError) { if (error !== null) error.textContent = validationError; return; }
     user.fullName = name;
     user.phone = phone;
     user.experienceLevel = profileLevel;
@@ -1051,7 +1233,7 @@ function openWorkshopEditor(id: number | null): void {
   if (root === null) return;
   const modal = document.createElement("div");
   modal.className = "modal fade";
-  modal.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border:0;border-radius:18px"><div class="modal-header"><h3 class="modal-title fs-5">${workshop === undefined ? "Add Workshop" : "Edit Workshop"}</h3><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><form id="workshopEditor"><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label">Workshop title</label><input id="editTitle" class="form-control" value="${workshop?.title ?? ""}" required></div><div class="col-md-6"><label class="form-label">Technology</label><input id="editTechnology" class="form-control" value="${workshop?.technology ?? ""}" required></div><div class="col-12"><label class="form-label">Description</label><textarea id="editDescription" class="form-control" rows="3">${workshop?.description ?? ""}</textarea></div><div class="col-md-4"><label class="form-label">Date</label><input id="editDate" type="date" class="form-control" value="${workshop?.date ?? isoDate(getNextSaturday(0))}"></div><div class="col-md-4"><label class="form-label">Start time</label><input id="editStart" type="time" class="form-control" value="${workshop?.startTime ?? "10:00"}"></div><div class="col-md-4"><label class="form-label">End time</label><input id="editEnd" type="time" class="form-control" value="${workshop?.endTime ?? "16:00"}"></div><div class="col-md-3"><label class="form-label">Fee</label><input id="editFee" type="number" min="0" class="form-control" value="${workshop?.fee ?? 999}"></div><div class="col-md-3"><label class="form-label">Maximum seats</label><input id="editSeats" type="number" min="1" class="form-control" value="${workshop?.maximumSeats ?? 30}"></div><div class="col-md-3"><label class="form-label">Mode</label><select id="editMode" class="form-select"><option>Live Online</option><option>On Campus</option><option>Hybrid</option></select></div><div class="col-md-3"><label class="form-label">Experience</label><select id="editLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="col-md-6"><label class="form-label">Duration</label><input id="editDuration" class="form-control" value="${workshop?.duration ?? "6 Hours"}"></div><div class="col-md-6"><label class="form-label">Status</label><select id="editStatus" class="form-select"><option value="available">Available</option><option value="archived">Archived</option></select></div></div><div id="workshopEditorError" class="field-error"></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="primary-small">Save Workshop</button></div></form></div></div>`;
+  modal.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border:0;border-radius:18px"><div class="modal-header"><h3 class="modal-title fs-5">${workshop === undefined ? "Add Workshop" : "Edit Workshop"}</h3><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><form id="workshopEditor"><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label" for="editTitle">Workshop title</label><input id="editTitle" class="form-control" value="${workshop?.title ?? ""}" required></div><div class="col-md-6"><label class="form-label" for="editTechnology">Technology</label><input id="editTechnology" class="form-control" value="${workshop?.technology ?? ""}" required></div><div class="col-12"><label class="form-label">Description</label><textarea id="editDescription" class="form-control" rows="3">${workshop?.description ?? ""}</textarea></div><div class="col-md-4"><label class="form-label" for="editDate">Date</label><input id="editDate" type="date" class="form-control" value="${workshop?.date ?? isoDate(getNextSaturday(0))}"></div><div class="col-md-4"><label class="form-label" for="editStart">Start time</label><input id="editStart" type="time" class="form-control" value="${workshop?.startTime ?? "10:00"}"></div><div class="col-md-4"><label class="form-label" for="editEnd">End time</label><input id="editEnd" type="time" class="form-control" value="${workshop?.endTime ?? "16:00"}"></div><div class="col-md-3"><label class="form-label" for="editFee">Fee</label><input id="editFee" type="number" min="0" class="form-control" value="${workshop?.fee ?? 999}"></div><div class="col-md-3"><label class="form-label" for="editSeats">Maximum seats</label><input id="editSeats" type="number" min="1" class="form-control" value="${workshop?.maximumSeats ?? 30}"></div><div class="col-md-3"><label class="form-label" for="editMode">Mode</label><select id="editMode" class="form-select"><option>Live Online</option><option>On Campus</option><option>Hybrid</option></select></div><div class="col-md-3"><label class="form-label" for="editLevel">Experience</label><select id="editLevel" class="form-select"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="col-md-6"><label class="form-label" for="editDuration">Duration</label><input id="editDuration" class="form-control" value="${workshop?.duration ?? "6 Hours"}"></div><div class="col-md-6"><label class="form-label" for="editStatus">Status</label><select id="editStatus" class="form-select"><option value="available">Available</option><option value="archived">Archived</option></select></div></div><div id="workshopEditorError" class="field-error"></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="primary-small">Save Workshop</button></div></form></div></div>`;
   modal.setAttribute("aria-label", workshop === undefined ? "Add Workshop" : "Edit Workshop");
   const instance = mountModal(modal);
   const mode = modal.querySelector<HTMLSelectElement>("#editMode");
@@ -1294,6 +1476,7 @@ function renderAdminSettings(): void {
     localStorage.removeItem(STORAGE_REGISTRATIONS);
     localStorage.removeItem(STORAGE_TICKETS);
     localStorage.removeItem(STORAGE_ATTENDANCE);
+    sessionStorage.removeItem(SESSION_REGISTRATION_COUNTS);
     window.location.reload();
   });
 }
@@ -1313,18 +1496,14 @@ function setupPublicNavigation(): void {
     link.addEventListener("click", (): void => {
       document.querySelectorAll<HTMLAnchorElement>(".nav-link").forEach((item: HTMLAnchorElement): void => item.classList.remove("active"));
       link.classList.add("active");
+      const toggler = document.querySelector<HTMLButtonElement>("#mainNavbar .navbar-toggler");
+      if (toggler?.getAttribute("aria-expanded") === "true") toggler.click();
     });
   });
-  document.querySelectorAll<HTMLAnchorElement>("[data-footer-workshop]").forEach((link: HTMLAnchorElement): void => {
-    link.addEventListener("click", (): void => {
-      const id = Number(link.dataset.footerWorkshop);
-      const user = getSessionUser();
-      if (user?.role === "user") {
-        openPortal("user", "explore");
-        window.setTimeout((): void => openRegistrationModal(id), 100);
-      } else {
-        openAuth("login", "user");
-      }
+  document.querySelectorAll<HTMLAnchorElement>("[data-footer-workshop]").forEach(link => {
+    link.addEventListener("click", (event: MouseEvent): void => {
+      event.preventDefault();
+      selectWebsiteWorkshop(Number(link.dataset.footerWorkshop));
     });
   });
   const year = document.querySelector<HTMLSpanElement>("#copyrightYear");
@@ -1361,6 +1540,14 @@ function initialize(): void {
     registrations = safeParse<Registration[]>(STORAGE_REGISTRATIONS, registrations);
     tickets = safeParse<Ticket[]>(STORAGE_TICKETS, tickets);
     attendance = safeParse<Attendance[]>(STORAGE_ATTENDANCE, attendance);
+    if (!document.body.classList.contains("portal-open") && getSessionUser()?.role === "user") {
+      const selected = document.querySelector<HTMLSelectElement>("#workshopSelect")?.value ?? "";
+      renderPublicWorkshops();
+      populatePublicDropdown();
+      const select = document.querySelector<HTMLSelectElement>("#workshopSelect");
+      if (select !== null) select.value = selected;
+      updateWorkshopSummary();
+    }
     if (getSessionUser()?.role !== "admin" || document.querySelector(".modal.show")) return;
     const activeView = document.querySelector<HTMLButtonElement>("[data-admin-view].active")?.dataset.adminView;
     if (activeView === "overview") renderAdminOverview();

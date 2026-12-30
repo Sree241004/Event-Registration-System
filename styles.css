@@ -346,3 +346,31 @@ body.portal-open > #contact { display: none !important; }
   .admin-identity span { flex-wrap:wrap; gap:4px; }
   .admin-account-name { flex-basis:100%; padding-left:0; border:0; }
 }
+
+/* Assignment homepage is available only after user login. */
+body.portal-open > #siteHeader { display:none!important; }
+.user-website-entry { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 18px; border:1px solid #e8e7fa; border-radius:14px; background:#fefeff; margin-bottom:16px; }
+.user-website-entry strong,.user-website-entry span { display:block; }
+.user-website-entry strong { color:var(--heading); font-size:14px; }
+.user-website-entry span { color:var(--body); font-size:12px; margin-top:3px; }
+.user-website-entry .primary-small { white-space:nowrap; }
+.registration-profile-action { display:flex; justify-content:flex-end; margin:-12px 0 12px; }
+.registration-profile-action .btn-link { padding:2px 0; color:var(--primary-dark); font-size:12px; font-weight:700; text-decoration:none; }
+#registrationForm .field-error { font-size:12px; line-height:1.35; }
+#registrationForm .form-feedback.success { color:#087542; font-weight:700; }
+#pageConfirmation:not(:empty) { padding:10px 12px; border-radius:8px; background:#ecfdf3; font-weight:700; color:#087542; }
+@media(max-width:991.98px) {
+  #mainNavbar .nav-container { gap:7px; }
+  #mainNavbar .navbar-brand { margin-right:auto; }
+  #mainNavbar #openAuthButton { order:1; height:38px; padding:0 10px; font-size:12px; }
+  #mainNavbar .navbar-toggler { order:2; }
+  #mainNavbar .navbar-collapse { order:3; flex-basis:100%; }
+}
+@media(max-width:575.98px) {
+  .user-website-entry { align-items:flex-start; flex-direction:column; padding:14px; }
+  .user-website-entry .primary-small { width:100%; }
+  .registration-card { padding:20px 16px; }
+  .registration-card .form-actions { flex-wrap:wrap; }
+  .registration-card .form-actions .btn-primary-brand { flex:1 1 auto; min-width:0; font-size:12px; padding:0 10px; }
+  .registration-card .form-actions .btn-reset { padding:0 14px; }
+}

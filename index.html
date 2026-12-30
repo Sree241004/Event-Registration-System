@@ -13,6 +13,7 @@
   <link href="styles.css" rel="stylesheet">
 </head>
 <body class="portal-open">
+  <header id="siteHeader">
   <nav id="mainNavbar" class="navbar navbar-expand-lg fixed-top" aria-label="Main navigation">
     <div class="container nav-container">
       <a class="navbar-brand d-flex align-items-center" href="#home" aria-label="Skillora home">
@@ -29,10 +30,11 @@
           <li class="nav-item"><a class="nav-link" href="#register">Register</a></li>
           <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
         </ul>
-        <button id="openAuthButton" class="btn nav-cta d-inline-flex" type="button">Login <i class="bi bi-box-arrow-in-right"></i></button>
       </div>
+      <button id="openAuthButton" class="btn nav-cta d-inline-flex" type="button">Login <i class="bi bi-box-arrow-in-right"></i></button>
     </div>
   </nav>
+  </header>
 
   <main>
     <section id="home" class="hero-section">
@@ -127,30 +129,32 @@
                 <div><h2>Reserve Your Spot</h2><p>Fill in your details to register for your preferred workshop.</p></div>
               </div>
               <form id="registrationForm" novalidate>
+                <div class="registration-profile-action"><button type="button" id="useProfileDetails" class="btn btn-link"><i class="bi bi-person-check"></i> Use my profile details</button></div>
                 <div class="row g-3">
                   <div class="col-md-6 field-group">
                     <label for="fullName" class="form-label">Full Name</label>
-                    <div class="input-wrap"><i class="bi bi-person"></i><input id="fullName" name="fullName" class="form-control" type="text" maxlength="60" autocomplete="name" placeholder="Enter your full name" aria-describedby="fullNameError"></div>
+                    <div class="input-wrap"><i class="bi bi-person"></i><input id="fullName" required name="fullName" class="form-control" type="text" maxlength="60" autocomplete="name" placeholder="Enter your full name" aria-describedby="fullNameError"></div>
                     <div id="fullNameError" class="field-error" aria-live="polite"></div>
                   </div>
                   <div class="col-md-6 field-group">
                     <label for="email" class="form-label">Email Address</label>
-                    <div class="input-wrap"><i class="bi bi-envelope"></i><input id="email" name="email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" aria-describedby="emailError"></div>
+                    <div class="input-wrap"><i class="bi bi-envelope"></i><input id="email" required name="email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" aria-describedby="emailError"></div>
                     <div id="emailError" class="field-error" aria-live="polite"></div>
                   </div>
                   <div class="col-md-6 field-group">
                     <label for="phone" class="form-label">Phone Number</label>
-                    <div class="input-wrap"><i class="bi bi-phone"></i><input id="phone" name="phone" class="form-control" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phoneError"></div>
+                    <div class="input-wrap"><i class="bi bi-phone"></i><input id="phone" required name="phone" class="form-control" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="10-digit mobile number" aria-describedby="phoneError"></div>
                     <div id="phoneError" class="field-error" aria-live="polite"></div>
                   </div>
                   <div class="col-md-6 field-group">
                     <label for="workshopSelect" class="form-label">Select Workshop</label>
-                    <div class="input-wrap"><i class="bi bi-mortarboard"></i><select id="workshopSelect" name="workshop" class="form-select" aria-describedby="workshopError"><option value="">Choose a workshop</option></select></div>
+                    <div class="input-wrap"><i class="bi bi-mortarboard"></i><select id="workshopSelect" required name="workshop" class="form-select" aria-describedby="workshopError"><option value="">Choose a workshop</option></select></div>
                     <div id="workshopError" class="field-error" aria-live="polite"></div>
                   </div>
                   <div class="col-12 field-group">
                     <label for="experienceLevel" class="form-label">Experience Level</label>
-                    <div class="input-wrap"><i class="bi bi-bar-chart"></i><select id="experienceLevel" name="experienceLevel" class="form-select"><option value="Beginner" selected>Beginner</option><option value="Intermediate">Intermediate</option><option value="Advanced">Advanced</option></select></div>
+                    <div class="input-wrap"><i class="bi bi-bar-chart"></i><select id="experienceLevel" required name="experienceLevel" class="form-select" aria-describedby="experienceLevelError"><option value="Beginner" selected>Beginner</option><option value="Intermediate">Intermediate</option><option value="Advanced">Advanced</option></select></div>
+                    <div id="experienceLevelError" class="field-error" aria-live="polite"></div>
                   </div>
                 </div>
                 <div id="formFeedback" class="form-feedback" role="status" aria-live="polite"></div>
@@ -170,7 +174,7 @@
                 <span><i class="bi bi-code-square"></i> Practical learning</span>
                 <span><i class="bi bi-award"></i> Certificate of completion</span>
               </div>
-              <div class="registration-count"><span id="registrationCount">0</span><div><strong>Successful registrations</strong><small>This session</small></div></div>
+              <div class="registration-count"><span id="registrationCount">0</span><div><strong>Your successful registrations</strong><small>This browser tab session</small></div></div>
               <div id="pageConfirmation" class="page-confirmation" role="status" aria-live="polite"></div>
             </aside>
           </div>
